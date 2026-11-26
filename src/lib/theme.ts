@@ -1,0 +1,26 @@
+export const colors = {
+  background: '#F6F1E7',
+  surface: '#FFFFFF',
+  border: '#E2D8C6',
+  text: '#2B2620',
+  textMuted: '#7A6F62',
+  accent: '#2F7D6D',
+  accentSoft: '#DCEFE9',
+  danger: '#B4432F',
+  dangerSoft: '#F7E1DC',
+  // board
+  boardFrame: '#CDBD9C',
+  square: '#F3ECDD',
+  tile: '#F4D58D',
+  tileBorder: '#C9A24D',
+  tilePending: '#FFF1BF',
+  tileText: '#3B2F1E',
+  lastMove: '#E07A3F',
+  bonus: {
+    TW: '#6B4C9A',
+    DW: '#C9B6E4',
+    TL: '#2F7D6D',
+    DL: '#A9D8C8',
+    START: '#C9B6E4',
+  },
+}

@@ -1,0 +1,44 @@
+rules_version = '2';
+
+// Deploy with: npx firebase-tools deploy --only firestore:rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /games/{gameId} {
+      function signedIn() { return request.auth != null; }
+      function isPlayer() { return request.auth.uid in resource.data.playerUids; }
+      function changes() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+      // Players can see their games; anyone signed in can look up an open invite by code.
+      allow read: if signedIn() && (isPlayer() || resource.data.status == 'waiting');
+
+      // New game (waiting for an opponent), or a rematch that already has both players.
+      allow create: if signedIn()
+        && request.resource.data.playerUids[0] == request.auth.uid
+        && request.resource.data.playerUids.size() <= 2
+        && request.resource.data.version == 0;
+
+      // Joining an open game as the second player.
+      allow update: if signedIn() && !isPlayer()
+        && resource.data.status == 'waiting'
+        && request.resource.data.status == 'active'
+        && request.resource.data.playerUids == [resource.data.playerUids[0], request.auth.uid]
+        && changes().hasOnly(['playerUids', 'playerNames', 'status', 'turnUid', 'updatedAt']);
+
+      // Taking a turn -- only on your turn -- or resigning at any time.
+      allow update: if signedIn() && isPlayer()
+        && resource.data.status == 'active'
+        && request.resource.data.playerUids == resource.data.playerUids
+        && request.resource.data.version == resource.data.version + 1
+        && changes().hasOnly(['stateJson', 'status', 'turnUid', 'version', 'updatedAt'])
+        && (resource.data.turnUid == request.auth.uid || request.resource.data.status == 'finished');
+
+      // Linking a rematch from a finished game.
+      allow update: if signedIn() && isPlayer()
+        && resource.data.status == 'finished'
+        && changes().hasOnly(['rematchId']);
+
+      // Cancelling an invite nobody has accepted yet.
+      allow delete: if signedIn() && isPlayer() && resource.data.status == 'waiting';
+    }
+  }
+}

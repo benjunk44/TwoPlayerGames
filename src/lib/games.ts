@@ -1,0 +1,206 @@
+// Game records, shared by online (Firestore) and on-this-phone (pass-and-play) games.
+import {
+  addDoc,
+  collection,
+  doc,
+  getDocs,
+  limit,
+  onSnapshot,
+  query,
+  runTransaction,
+  serverTimestamp,
+  updateDoc,
+  where,
+  type DocumentData,
+  type Firestore,
+} from 'firebase/firestore'
+import type { User } from 'firebase/auth'
+import { db } from './firebase'
+import { applyMove, newGame, type Move, type PlayerIndex, type WordGameState } from '../games/word/engine'
+import { isWord } from '../games/word/dictionary'
+
+export type GameKind = 'word'
+export type GameStatus = 'waiting' | 'active' | 'finished'
+
+export interface Game {
+  id: string
+  kind: GameKind
+  mode: 'online' | 'local'
+  playerUids: string[]
+  playerNames: [string, string | null]
+  status: GameStatus
+  inviteCode?: string
+  state: WordGameState
+  version: number
+  updatedAt: number
+  rematchId?: string
+}
+
+export const GAME_NAMES: Record<GameKind, string> = { word: 'Tile Words' }
+
+const NOT_CONFIGURED = "Online play isn't set up yet — Firebase hasn't been configured."
+
+function requireDb(): Firestore {
+  if (!db) throw new Error(NOT_CONFIGURED)
+  return db
+}
+
+function displayName(user: User): string {
+  return user.displayName || user.email?.split('@')[0] || 'Player'
+}
+
+// No 0/O/1/I so codes are easy to read aloud.
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+function makeInviteCode(): string {
+  let code = ''
+  for (let i = 0; i < 6; i++) code += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]
+  return code
+}
+
+function freshState(): WordGameState {
+  const state = newGame()
+  state.turn = Math.random() < 0.5 ? 0 : 1 // coin flip for who starts
+  return state
+}
+
+function fromDoc(id: string, data: DocumentData): Game {
+  return {
+    id,
+    kind: data.kind,
+    mode: 'online',
+    playerUids: data.playerUids,
+    playerNames: data.playerNames,
+    status: data.status,
+    inviteCode: data.inviteCode,
+    state: JSON.parse(data.stateJson),
+    version: data.version,
+    updatedAt: data.updatedAt?.toMillis?.() ?? Date.now(),
+    rematchId: data.rematchId,
+  }
+}
+
+// ---------- online ----------
+
+export async function createOnlineGame(user: User, kind: GameKind = 'word'): Promise<string> {
+  const ref = await addDoc(collection(requireDb(), 'games'), {
+    kind,
+    playerUids: [user.uid],
+    playerNames: [displayName(user), null],
+    status: 'waiting',
+    inviteCode: makeInviteCode(),
+    stateJson: JSON.stringify(freshState()),
+    version: 0,
+    turnUid: null,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  })
+  return ref.id
+}
+
+export async function joinGameByCode(user: User, rawCode: string): Promise<string> {
+  const firestore = requireDb()
+  const code = rawCode.trim().toUpperCase()
+  const snap = await getDocs(
+    query(collection(firestore, 'games'), where('inviteCode', '==', code), where('status', '==', 'waiting'), limit(1)),
+  )
+  if (snap.empty) throw new Error('No open game with that code.')
+  const ref = snap.docs[0].ref
+
+  await runTransaction(firestore, async (tx) => {
+    const current = await tx.get(ref)
+    const data = current.data()
+    if (!data || data.status !== 'waiting') throw new Error('That game has already started.')
+    if (data.playerUids[0] === user.uid) throw new Error("That's your own game — send the code to your opponent.")
+    const state: WordGameState = JSON.parse(data.stateJson)
+    const playerUids = [data.playerUids[0], user.uid]
+    tx.update(ref, {
+      playerUids,
+      playerNames: [data.playerNames[0], displayName(user)],
+      status: 'active',
+      turnUid: playerUids[state.turn],
+      updatedAt: serverTimestamp(),
+    })
+  })
+  return ref.id
+}
+
+export function subscribeOnlineGame(id: string, onGame: (game: Game | null) => void, onError: (e: Error) => void) {
+  return onSnapshot(
+    doc(requireDb(), 'games', id),
+    (snap) => onGame(snap.exists() ? fromDoc(snap.id, snap.data()) : null),
+    onError,
+  )
+}
+
+export function subscribeMyOnlineGames(uid: string, onGames: (games: Game[]) => void, onError: (e: Error) => void) {
+  return onSnapshot(
+    query(collection(requireDb(), 'games'), where('playerUids', 'array-contains', uid)),
+    (snap) => onGames(snap.docs.map((d) => fromDoc(d.id, d.data()))),
+    onError,
+  )
+}
+
+export async function submitOnlineMove(id: string, uid: string, move: Move): Promise<void> {
+  const firestore = requireDb()
+  const ref = doc(firestore, 'games', id)
+  await runTransaction(firestore, async (tx) => {
+    const snap = await tx.get(ref)
+    if (!snap.exists()) throw new Error('Game not found.')
+    const game = fromDoc(snap.id, snap.data())
+    const player = game.playerUids.indexOf(uid) as PlayerIndex | -1
+    if (player === -1) throw new Error("You're not in this game.")
+    if (game.status !== 'active') throw new Error('This game is not in progress.')
+    const result = applyMove(game.state, player, move, isWord)
+    if (!result.ok) throw new Error(result.error)
+    tx.update(ref, {
+      stateJson: JSON.stringify(result.state),
+      status: result.state.status,
+      turnUid: result.state.status === 'active' ? game.playerUids[result.state.turn] : null,
+      version: game.version + 1,
+      updatedAt: serverTimestamp(),
+    })
+  })
+}
+
+/** Starts a new game with the same two players and links it from the finished one. */
+export async function createOnlineRematch(game: Game, user: User): Promise<string> {
+  if (game.rematchId) return game.rematchId
+  const firestore = requireDb()
+  const me = game.playerUids.indexOf(user.uid)
+  const them = me === 0 ? 1 : 0
+  const state = freshState()
+  const playerUids = [user.uid, game.playerUids[them]]
+  const ref = await addDoc(collection(firestore, 'games'), {
+    kind: game.kind,
+    playerUids,
+    playerNames: [game.playerNames[me], game.playerNames[them]],
+    status: 'active',
+    stateJson: JSON.stringify(state),
+    version: 0,
+    turnUid: playerUids[state.turn],
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  })
+  await updateDoc(doc(firestore, 'games', game.id), { rematchId: ref.id })
+  return ref.id
+}
+
+// ---------- shared helpers ----------
+
+export function newLocalGame(names: [string, string], kind: GameKind = 'word'): Game {
+  return {
+    id: `local-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    kind,
+    mode: 'local',
+    playerUids: ['p0', 'p1'],
+    playerNames: names,
+    status: 'active',
+    state: freshState(),
+    version: 0,
+    updatedAt: Date.now(),
+  }
+}
+
+export function isLocalId(id: string): boolean {
+  return id.startsWith('local-')
+}

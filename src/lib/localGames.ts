@@ -1,0 +1,87 @@
+// Pass-and-play games, kept on this device with AsyncStorage.
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import { applyMove, type Move } from '../games/word/engine'
+import { isWord } from '../games/word/dictionary'
+import { newLocalGame, type Game } from './games'
+
+const KEY = 'twoplayergames.localGames.v1'
+
+let cache: Record<string, Game> | null = null
+const listeners = new Set<() => void>()
+
+async function load(): Promise<Record<string, Game>> {
+  if (cache) return cache
+  try {
+    const raw = await AsyncStorage.getItem(KEY)
+    cache = raw ? JSON.parse(raw) : {}
+  } catch {
+    cache = {}
+  }
+  return cache!
+}
+
+async function save(): Promise<void> {
+  listeners.forEach((l) => l())
+  try {
+    await AsyncStorage.setItem(KEY, JSON.stringify(cache))
+  } catch {
+    // Storage unavailable (e.g. private browsing) -- the game still works for this session.
+  }
+}
+
+export function subscribeLocal(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+export async function listLocalGames(): Promise<Game[]> {
+  return Object.values(await load())
+}
+
+export async function getLocalGame(id: string): Promise<Game | null> {
+  return (await load())[id] ?? null
+}
+
+export async function createLocalGame(names: [string, string]): Promise<string> {
+  const games = await load()
+  const game = newLocalGame(names)
+  games[game.id] = game
+  await save()
+  return game.id
+}
+
+export async function submitLocalMove(id: string, move: Move): Promise<void> {
+  const games = await load()
+  const game = games[id]
+  if (!game) throw new Error('Game not found.')
+  // In pass-and-play, whoever is holding the phone acts for the current player; resigning
+  // comes from the player whose turn it is.
+  const result = applyMove(game.state, game.state.turn, move, isWord)
+  if (!result.ok) throw new Error(result.error)
+  games[id] = {
+    ...game,
+    state: result.state,
+    status: result.state.status,
+    version: game.version + 1,
+    updatedAt: Date.now(),
+  }
+  await save()
+}
+
+export async function createLocalRematch(id: string): Promise<string> {
+  const games = await load()
+  const game = games[id]
+  if (!game) throw new Error('Game not found.')
+  if (game.rematchId && games[game.rematchId]) return game.rematchId
+  const next = newLocalGame([game.playerNames[0], game.playerNames[1] ?? 'Player 2'])
+  games[next.id] = next
+  games[id] = { ...game, rematchId: next.id }
+  await save()
+  return next.id
+}
+
+export async function deleteLocalGame(id: string): Promise<void> {
+  const games = await load()
+  delete games[id]
+  await save()
+}

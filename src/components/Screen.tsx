@@ -1,0 +1,77 @@
+import type { ReactNode } from 'react'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { router } from 'expo-router'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { colors } from '../lib/theme'
+
+export default function Screen({
+  title,
+  back,
+  scroll = true,
+  children,
+}: {
+  title?: string
+  back?: boolean
+  scroll?: boolean
+  children: ReactNode
+}) {
+  const insets = useSafeAreaInsets()
+  const header = (title || back) && (
+    <View style={styles.header}>
+      {back && (
+        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={12}>
+          <Text style={styles.back}>‹ Back</Text>
+        </Pressable>
+      )}
+      {title && <Text style={styles.title}>{title}</Text>}
+    </View>
+  )
+  const style = { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8 }
+  if (!scroll) {
+    return (
+      <View style={[styles.screen, style]}>
+        {header}
+        {children}
+      </View>
+    )
+  }
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, style]}>
+      {header}
+      {children}
+    </ScrollView>
+  )
+}
+
+export function Button({
+  label,
+  onPress,
+  variant = 'primary',
+  disabled,
+}: {
+  label: string
+  onPress: () => void
+  variant?: 'primary' | 'secondary'
+  disabled?: boolean
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={[styles.button, variant === 'secondary' && styles.secondary, disabled && { opacity: 0.4 }]}
+    >
+      <Text style={[styles.buttonText, variant === 'secondary' && { color: colors.text }]}>{label}</Text>
+    </Pressable>
+  )
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
+  content: { paddingHorizontal: 20, gap: 16, maxWidth: 560, width: '100%', alignSelf: 'center' },
+  header: { gap: 4, paddingHorizontal: 4 },
+  back: { color: colors.accent, fontSize: 16, fontWeight: '600', paddingVertical: 4 },
+  title: { color: colors.text, fontSize: 28, fontWeight: '800' },
+  button: { backgroundColor: colors.accent, borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
+  secondary: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  buttonText: { color: '#fff', fontWeight: '700', fontSize: 16 },
+})

@@ -1,0 +1,87 @@
+import { ActivityIndicator, Pressable, Share, StyleSheet, Text, View } from 'react-native'
+import { router, useLocalSearchParams } from 'expo-router'
+import Screen, { Button } from '../../src/components/Screen'
+import WordGame from '../../src/components/word/WordGame'
+import { useAuth } from '../../src/lib/AuthContext'
+import { createOnlineRematch, submitOnlineMove, type Game } from '../../src/lib/games'
+import { createLocalRematch, submitLocalMove } from '../../src/lib/localGames'
+import { useGame } from '../../src/lib/useGames'
+import type { Move, PlayerIndex } from '../../src/games/word/engine'
+import { colors } from '../../src/lib/theme'
+
+export default function GameScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>()
+  const { user } = useAuth()
+  const { game, loading, error } = useGame(id)
+
+  if (loading) {
+    return (
+      <Screen back scroll={false}>
+        <ActivityIndicator color={colors.accent} style={{ marginTop: 48 }} />
+      </Screen>
+    )
+  }
+  if (error || !game) {
+    return (
+      <Screen title="Game not found" back>
+        <Text style={styles.muted}>{error ?? 'This game no longer exists.'}</Text>
+      </Screen>
+    )
+  }
+
+  if (game.status === 'waiting') return <WaitingRoom game={game} />
+
+  const local = game.mode === 'local'
+  const seat = local ? null : (game.playerUids.indexOf(user?.uid ?? '') as PlayerIndex | -1)
+  if (seat === -1) {
+    return (
+      <Screen title="Not your game" back>
+        <Text style={styles.muted}>You're not one of the players in this game.</Text>
+      </Screen>
+    )
+  }
+
+  async function onMove(move: Move) {
+    if (local) await submitLocalMove(game!.id, move)
+    else await submitOnlineMove(game!.id, user!.uid, move)
+  }
+
+  async function onRematch() {
+    const next = local ? await createLocalRematch(game!.id) : await createOnlineRematch(game!, user!)
+    router.replace(`/game/${next}`)
+  }
+
+  return (
+    <Screen back scroll={false}>
+      {/* Remount on every move so per-turn UI state (placed tiles, selection) resets cleanly. */}
+      <WordGame key={`${game.id}:${game.version}`} game={game} me={seat} onMove={onMove} onRematch={onRematch} />
+    </Screen>
+  )
+}
+
+function WaitingRoom({ game }: { game: Game }) {
+  const code = game.inviteCode ?? ''
+  return (
+    <Screen title="Waiting for opponent" back>
+      <Text style={styles.muted}>Send this code to your opponent. They open the app, tap “Join with a code”, and enter it.</Text>
+      <View style={styles.codeBox}>
+        <Text style={styles.code}>{code}</Text>
+      </View>
+      <Button
+        label="Share code"
+        onPress={() => Share.share({ message: `Play Tile Words with me! Open Two Player Games, tap "Join with a code" and enter ${code}` })}
+      />
+      <Text style={styles.muted}>This screen updates automatically once they join.</Text>
+      <Pressable onPress={() => router.replace('/')} style={{ alignSelf: 'center' }}>
+        <Text style={styles.link}>Back to home</Text>
+      </Pressable>
+    </Screen>
+  )
+}
+
+const styles = StyleSheet.create({
+  muted: { color: colors.textMuted, fontSize: 15, lineHeight: 22 },
+  codeBox: { backgroundColor: colors.surface, borderRadius: 16, paddingVertical: 24, alignItems: 'center', borderWidth: 2, borderColor: colors.accent },
+  code: { fontSize: 44, fontWeight: '800', letterSpacing: 8, color: colors.text },
+  link: { color: colors.accent, padding: 8 },
+})
