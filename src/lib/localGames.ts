@@ -1,8 +1,7 @@
 // Pass-and-play games, kept on this device with AsyncStorage.
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { applyMove, type Move } from '../games/word/engine'
-import { isWord } from '../games/word/dictionary'
-import { newLocalGame, type Game } from './games'
+import { GAMES, type AnyMove } from '../games'
+import { newLocalGame, type Game, type GameKind } from './games'
 
 const KEY = 'twoplayergames.localGames.v1'
 
@@ -42,21 +41,21 @@ export async function getLocalGame(id: string): Promise<Game | null> {
   return (await load())[id] ?? null
 }
 
-export async function createLocalGame(names: [string, string]): Promise<string> {
+export async function createLocalGame(names: [string, string], kind: GameKind): Promise<string> {
   const games = await load()
-  const game = newLocalGame(names)
+  const game = newLocalGame(names, kind)
   games[game.id] = game
   await save()
   return game.id
 }
 
-export async function submitLocalMove(id: string, move: Move): Promise<void> {
+export async function submitLocalMove(id: string, move: AnyMove): Promise<void> {
   const games = await load()
   const game = games[id]
   if (!game) throw new Error('Game not found.')
   // In pass-and-play, whoever is holding the phone acts for the current player; resigning
   // comes from the player whose turn it is.
-  const result = applyMove(game.state, game.state.turn, move, isWord)
+  const result = GAMES[game.kind].apply(game.state, game.state.turn, move)
   if (!result.ok) throw new Error(result.error)
   games[id] = {
     ...game,
@@ -73,7 +72,7 @@ export async function createLocalRematch(id: string): Promise<string> {
   const game = games[id]
   if (!game) throw new Error('Game not found.')
   if (game.rematchId && games[game.rematchId]) return game.rematchId
-  const next = newLocalGame([game.playerNames[0], game.playerNames[1] ?? 'Player 2'])
+  const next = newLocalGame([game.playerNames[0], game.playerNames[1] ?? 'Player 2'], game.kind)
   games[next.id] = next
   games[id] = { ...game, rematchId: next.id }
   await save()

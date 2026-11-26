@@ -2,11 +2,12 @@ import { ActivityIndicator, Pressable, Share, StyleSheet, Text, View } from 'rea
 import { router, useLocalSearchParams } from 'expo-router'
 import Screen, { Button } from '../../src/components/Screen'
 import WordGame from '../../src/components/word/WordGame'
+import CheckersGame from '../../src/components/checkers/CheckersGame'
+import { GAMES, type AnyMove, type PlayerIndex } from '../../src/games'
 import { useAuth } from '../../src/lib/AuthContext'
 import { createOnlineRematch, submitOnlineMove, type Game } from '../../src/lib/games'
 import { createLocalRematch, submitLocalMove } from '../../src/lib/localGames'
 import { useGame } from '../../src/lib/useGames'
-import type { Move, PlayerIndex } from '../../src/games/word/engine'
 import { colors } from '../../src/lib/theme'
 
 export default function GameScreen() {
@@ -41,7 +42,7 @@ export default function GameScreen() {
     )
   }
 
-  async function onMove(move: Move) {
+  async function onMove(move: AnyMove) {
     if (local) await submitLocalMove(game!.id, move)
     else await submitOnlineMove(game!.id, user!.uid, move)
   }
@@ -54,7 +55,11 @@ export default function GameScreen() {
   return (
     <Screen back scroll={false}>
       {/* Remount on every move so per-turn UI state (placed tiles, selection) resets cleanly. */}
-      <WordGame key={`${game.id}:${game.version}`} game={game} me={seat} onMove={onMove} onRematch={onRematch} />
+      {game.kind === 'checkers' ? (
+        <CheckersGame key={`${game.id}:${game.version}`} game={game} me={seat} onMove={onMove} onRematch={onRematch} />
+      ) : (
+        <WordGame key={`${game.id}:${game.version}`} game={game} me={seat} onMove={onMove} onRematch={onRematch} />
+      )}
     </Screen>
   )
 }
@@ -69,7 +74,9 @@ function WaitingRoom({ game }: { game: Game }) {
       </View>
       <Button
         label="Share code"
-        onPress={() => Share.share({ message: `Play Tile Words with me! Open Two Player Games, tap "Join with a code" and enter ${code}` })}
+        onPress={() =>
+          Share.share({ message: `Play ${GAMES[game.kind].name} with me! Open Two Player Games, tap "Join with a code" and enter ${code}` })
+        }
       />
       <Text style={styles.muted}>This screen updates automatically once they join.</Text>
       <Pressable onPress={() => router.replace('/')} style={{ alignSelf: 'center' }}>

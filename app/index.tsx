@@ -1,123 +1,123 @@
+import { useEffect } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { router } from 'expo-router'
-import Screen, { Button } from '../src/components/Screen'
+import Screen from '../src/components/Screen'
+import PushCard from '../src/components/PushCard'
+import { GAMES, GAME_KINDS, type GameKind } from '../src/games'
 import { useAuth } from '../src/lib/AuthContext'
 import { signOutUser } from '../src/lib/auth'
 import { isFirebaseConfigured } from '../src/lib/firebaseConfig'
-import { GAME_NAMES, type Game } from '../src/lib/games'
+import { isYourTurn } from '../src/lib/games'
+import { disablePush, setYourTurnCount } from '../src/lib/notifications'
 import { useMyGames } from '../src/lib/useGames'
 import { colors } from '../src/lib/theme'
 
 export default function Home() {
   const { user } = useAuth()
-  const { games, error } = useMyGames()
+  const { games } = useMyGames()
 
-  const yourTurn = games.filter((g) => g.status === 'active' && isYourTurn(g, user?.uid))
-  const theirTurn = games.filter((g) => g.status !== 'finished' && !isYourTurn(g, user?.uid))
-  const finished = games.filter((g) => g.status === 'finished').slice(0, 10)
+  const yourTurn = (kind: GameKind) =>
+    games.filter((g) => g.kind === kind && g.mode === 'online' && isYourTurn(g, user?.uid)).length
+  const totalYourTurn = GAME_KINDS.reduce((n, k) => n + yourTurn(k), 0)
+
+  useEffect(() => setYourTurnCount(totalYourTurn), [totalYourTurn])
+
+  async function signOut() {
+    if (user) await disablePush(user.uid)
+    await signOutUser()
+  }
 
   return (
     <Screen>
       <View style={styles.hero}>
         <Text style={styles.title}>Two Player Games</Text>
-        <Text style={styles.subtitle}>
-          {user ? `Signed in as ${user.displayName || user.email}` : 'Play head-to-head, anywhere.'}
-        </Text>
+        <Text style={styles.subtitle}>Pick a game</Text>
       </View>
 
-      <View style={styles.actions}>
+      {GAME_KINDS.map((kind) => (
+        <Pressable key={kind} style={styles.card} onPress={() => router.push(`/play/${kind}`)}>
+          <GameArt kind={kind} />
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={styles.cardTitle}>{GAMES[kind].name}</Text>
+            <Text style={styles.cardText}>{GAMES[kind].tagline}</Text>
+            {yourTurn(kind) > 0 && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>
+                  Your turn in {yourTurn(kind)} game{yourTurn(kind) === 1 ? '' : 's'}
+                </Text>
+              </View>
+            )}
+          </View>
+          <Text style={styles.chevron}>›</Text>
+        </Pressable>
+      ))}
+
+      {user && <PushCard uid={user.uid} />}
+
+      <View style={styles.account}>
         {user ? (
           <>
-            <Button label="New online game" onPress={() => router.push('/new?mode=online')} />
-            <Button label="Join with a code" variant="secondary" onPress={() => router.push('/join')} />
+            <Text style={styles.muted}>Signed in as {user.displayName || user.email}</Text>
+            <Pressable onPress={signOut}>
+              <Text style={styles.link}>Sign out</Text>
+            </Pressable>
           </>
+        ) : isFirebaseConfigured ? (
+          <Pressable onPress={() => router.push('/sign-in')}>
+            <Text style={styles.link}>Sign in to play online</Text>
+          </Pressable>
         ) : (
-          <Button
-            label={isFirebaseConfigured ? 'Sign in to play online' : 'Online play: not set up yet'}
-            disabled={!isFirebaseConfigured}
-            onPress={() => router.push('/sign-in')}
-          />
+          <Text style={styles.muted}>Online play isn't set up yet — you can still play on this phone.</Text>
         )}
-        <Button label="Play on this phone" variant="secondary" onPress={() => router.push('/new?mode=local')} />
       </View>
-
-      {error && <Text style={styles.error}>{error}</Text>}
-
-      <GameList title="Your turn" games={yourTurn} uid={user?.uid} />
-      <GameList title="Waiting on them" games={theirTurn} uid={user?.uid} />
-      <GameList title="Finished" games={finished} uid={user?.uid} />
-
-      {games.length === 0 && <Text style={styles.empty}>No games yet — start one above.</Text>}
-
-      {user && (
-        <Pressable onPress={() => signOutUser()} style={{ alignSelf: 'center' }}>
-          <Text style={styles.link}>Sign out</Text>
-        </Pressable>
-      )}
     </Screen>
   )
 }
 
-function isYourTurn(game: Game, uid: string | undefined): boolean {
-  if (game.status !== 'active') return false
-  if (game.mode === 'local') return true
-  return game.playerUids[game.state.turn] === uid
-}
-
-function GameList({ title, games, uid }: { title: string; games: Game[]; uid?: string }) {
-  if (games.length === 0) return null
+function GameArt({ kind }: { kind: GameKind }) {
+  if (kind === 'word') {
+    return (
+      <View style={styles.art}>
+        <View style={styles.tile}>
+          <Text style={styles.tileLetter}>W</Text>
+        </View>
+      </View>
+    )
+  }
   return (
-    <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
-      {games.map((g) => (
-        <GameRow key={g.id} game={g} uid={uid} />
-      ))}
+    <View style={styles.art}>
+      <View style={styles.checker}>
+        <View style={styles.checkerRing} />
+      </View>
     </View>
   )
 }
 
-function GameRow({ game, uid }: { game: Game; uid?: string }) {
-  const me = game.mode === 'online' ? Math.max(0, game.playerUids.indexOf(uid ?? '')) : 0
-  const them = me === 0 ? 1 : 0
-  const opponent = game.mode === 'local' ? `${game.playerNames[0]} vs ${game.playerNames[1]}` : `vs ${game.playerNames[them] ?? '…'}`
-  let detail: string
-  if (game.status === 'waiting') detail = `Invite code ${game.inviteCode}`
-  else if (game.mode === 'local') detail = `${game.state.scores[0]}–${game.state.scores[1]} · on this phone`
-  else detail = `You ${game.state.scores[me]} – ${game.state.scores[them]} them`
-
-  return (
-    <Pressable style={styles.row} onPress={() => router.push(`/game/${game.id}`)}>
-      <View style={{ flex: 1 }}>
-        <Text style={styles.rowTitle}>{opponent}</Text>
-        <Text style={styles.rowDetail}>
-          {GAME_NAMES[game.kind]} · {detail}
-        </Text>
-      </View>
-      <Text style={styles.chevron}>›</Text>
-    </Pressable>
-  )
-}
-
 const styles = StyleSheet.create({
-  hero: { paddingTop: 24, paddingBottom: 8, gap: 4 },
+  hero: { paddingTop: 24, paddingBottom: 4, gap: 2 },
   title: { fontSize: 34, fontWeight: '800', color: colors.text },
-  subtitle: { fontSize: 15, color: colors.textMuted },
-  actions: { gap: 10 },
-  error: { color: colors.danger },
-  section: { gap: 8 },
-  sectionTitle: { fontSize: 13, fontWeight: '700', color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5 },
-  row: {
+  subtitle: { fontSize: 16, color: colors.textMuted },
+  card: {
     backgroundColor: colors.surface,
-    borderRadius: 12,
-    padding: 14,
+    borderRadius: 18,
+    padding: 16,
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 16,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  rowTitle: { fontSize: 16, fontWeight: '700', color: colors.text },
-  rowDetail: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
-  chevron: { fontSize: 24, color: colors.textMuted },
-  empty: { color: colors.textMuted, textAlign: 'center', marginTop: 12 },
-  link: { color: colors.textMuted, fontSize: 14, padding: 8 },
+  cardTitle: { fontSize: 22, fontWeight: '800', color: colors.text },
+  cardText: { fontSize: 14, color: colors.textMuted, lineHeight: 19 },
+  badge: { alignSelf: 'flex-start', backgroundColor: colors.accent, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, marginTop: 4 },
+  badgeText: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  chevron: { fontSize: 28, color: colors.textMuted },
+  art: { width: 64, height: 64, borderRadius: 14, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  tile: { width: 40, height: 40, borderRadius: 6, backgroundColor: colors.tile, borderBottomWidth: 4, borderColor: colors.tileBorder, alignItems: 'center', justifyContent: 'center' },
+  tileLetter: { fontSize: 22, fontWeight: '800', color: colors.tileText },
+  checker: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#C0392B', borderBottomWidth: 4, borderColor: '#7E2419', alignItems: 'center', justifyContent: 'center' },
+  checkerRing: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: '#E57A6E' },
+  account: { alignItems: 'center', gap: 4, marginTop: 8 },
+  muted: { color: colors.textMuted, fontSize: 14, textAlign: 'center' },
+  link: { color: colors.accent, fontSize: 15, fontWeight: '600', padding: 8 },
 })

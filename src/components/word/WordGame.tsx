@@ -2,7 +2,15 @@ import { useMemo, useState } from 'react'
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import Board from './Board'
 import Rack, { type RackSlot } from './Rack'
-import { evaluatePlay, type BoardTile, type Move, type Placement, type PlayerIndex } from '../../games/word/engine'
+import {
+  evaluatePlay,
+  type BoardTile,
+  type Move,
+  type MoveRecord,
+  type Placement,
+  type PlayerIndex,
+  type WordGameState,
+} from '../../games/word/engine'
 import { isWord } from '../../games/word/dictionary'
 import { BLANK, BOARD_SIZE, RACK_SIZE } from '../../games/word/rules'
 import type { Game } from '../../lib/games'
@@ -23,7 +31,8 @@ interface Pending extends Placement {
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
 
 export default function WordGame({ game, me, onMove, onRematch }: Props) {
-  const { state, playerNames } = game
+  const state = game.state as WordGameState
+  const { playerNames } = game
   const names = [playerNames[0], playerNames[1] ?? 'Opponent']
   const actor: PlayerIndex = me ?? state.turn
   const isLocal = me === null
@@ -327,7 +336,7 @@ function Btn({
   )
 }
 
-function describe(move: Game['state']['history'][number], names: string[]): string {
+function describe(move: MoveRecord, names: string[]): string {
   const who = names[move.player]
   switch (move.type) {
     case 'play':
@@ -341,7 +350,7 @@ function describe(move: Game['state']['history'][number], names: string[]): stri
   }
 }
 
-function finishedText(state: Game['state'], names: string[]): string {
+function finishedText(state: WordGameState, names: string[]): string {
   if (state.endReason === 'resigned') {
     const loser = state.winner === 0 ? 1 : 0
     return `${names[loser]} resigned — ${names[state.winner!]} wins!`

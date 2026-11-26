@@ -10,13 +10,20 @@
     "experiments": {
       "typedRoutes": true
     },
-    "plugins": ["expo-router"],
+    "plugins": [
+      "expo-router"
+    ],
     "ios": {
       "supportsTablet": true
     },
     "web": {
       "bundler": "metro",
-      "output": "single"
-    }
+      "output": "single",
+      "name": "Two Player Games",
+      "shortName": "2P Games",
+      "themeColor": "#F6F1E7",
+      "backgroundColor": "#F6F1E7"
+    },
+    "icon": "./assets/icon.png"
   }
 }

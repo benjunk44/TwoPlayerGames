@@ -1,45 +1,68 @@
 # Two Player Games
 
-A phone app for playing simple two-player games against each other: **Tile Words**
-(a crossword-style tile game) now, **Checkers** next.
+A phone app for playing two-player games against each other: **Tile Words** (a
+crossword-style tile game) and **Checkers**. Open the app, pick a game, then:
 
-- **Online:** each player signs in on their own phone; moves sync live through Firebase.
-  Play at your own pace, turn by turn.
-- **Play on this phone:** pass-and-play on one device (no sign-in needed). Tiles are hidden
-  between turns while you hand the phone over.
+- **Online:** each player signs in on their own phone; moves sync live through Firebase,
+  and you get a **"your turn" notification** when the other player moves.
+- **Play on this phone:** pass-and-play on one device, no sign-in needed.
 
-Built with Expo (React Native + TypeScript), so the same code runs on iPhone, Android, and the web.
+Built with Expo (React Native + TypeScript). It's published as an installable **web app**
+(free Firebase Hosting) that you add to each phone's Home Screen.
 
-## Run it
+## Setup — one time, about 20 minutes
 
-```bash
-npm install
-npx expo start
-```
+You need a computer with Node.js, and a Google account.
 
-Install **Expo Go** on your phone and scan the QR code. Pass-and-play works right away;
-online play needs the Firebase setup below.
+### 1. Firebase project
 
-```bash
-npm test            # rules-engine unit tests
-npm run typecheck
-```
-
-## Firebase setup (for online play) — one time
-
-Use a **new** Firebase project (deploying this app's rules into the Flash Deck project would
+Use a **new** project (deploying this app's rules into the Flash Deck project would
 replace Flash Deck's rules).
 
 1. [console.firebase.google.com](https://console.firebase.google.com) → **Add project**.
 2. **Build → Authentication → Get started → Email/Password → Enable.**
 3. **Build → Firestore Database → Create database** (production mode, any region).
-4. Firestore → **Rules** tab → paste the contents of [`firestore.rules`](firestore.rules) → **Publish**.
-5. Project settings → **Your apps → Web (`</>`)** → register an app → copy the config values.
-6. `cp .env.example .env` and fill in the values. Restart `npx expo start`.
+4. **Upgrade to the Blaze plan** (bottom-left "Upgrade"). Needed only for the
+   notification sender (a Cloud Function). It asks for a card, but two people playing
+   stays far inside the free allowance — expect $0. You can set a budget alert of $1.
+5. Project settings → **General → Your apps → Web (`</>`)** → register an app → copy the
+   config values.
+6. Project settings → **Cloud Messaging → Web Push certificates → Generate key pair** →
+   copy the key.
+
+### 2. Configure and deploy
+
+```bash
+git clone https://github.com/benjunk44/twoplayergames && cd twoplayergames
+npm install && (cd functions && npm install)
+cp .env.example .env              # paste the config values and the Web Push key
+npx firebase-tools login
+npx firebase-tools use --add      # pick your project, alias "default"
+npm run deploy                    # builds the web app; deploys hosting, rules, and the function
+```
+
+The app is now live at `https://<your-project-id>.web.app`. After later code changes, run
+`npm run deploy` again (or `npm run deploy:web` when only the app changed).
+
+### 3. Install on both phones
+
+- **iPhone:** open the link in **Safari** → Share → **Add to Home Screen**. Open it from the
+  Home Screen icon (notifications only work that way on iPhone, iOS 16.4+).
+- **Android:** open the link in Chrome → ⋮ menu → **Install app** / **Add to Home screen**.
+
+Then each of you: create an account → tap **Turn on notifications** on the home screen.
+
+## Development
+
+```bash
+npx expo start      # press w for web, or scan the QR code with Expo Go
+npm test            # rules-engine unit tests (both games)
+npm run typecheck
+```
 
 ## How a game works
 
-1. One player taps **New online game** and gets a 6-letter invite code (with a Share button).
+1. Pick a game, then one player taps **New online game** and gets a 6-letter invite code (with a Share button).
 2. The other taps **Join with a code**. Who goes first is a coin flip.
 3. The home screen lists games under **Your turn / Waiting on them / Finished**.
 
@@ -59,11 +82,21 @@ replace Flash Deck's rules).
 The dictionary (~270k words) is the MIT-licensed [`word-list`](https://www.npmjs.com/package/word-list)
 package, bundled into the app (`npm run build:dictionary` regenerates it).
 
+## Checkers rules
+
+Standard American checkers: 8×8, men move diagonally forward, kings both ways, captures
+are mandatory and multi-jumps must be finished, reaching the far row crowns a king (and
+ends that move). You lose when you have no legal move. 40 moves each with no capture and
+no man moving is a draw. Online, each player sees their own pieces at the bottom.
+
 ## Code layout
 
-- `src/games/word/` — pure rules engine (`engine.ts`), board/tile setup (`rules.ts`),
-  dictionary, and tests. No UI or network code, so it's easy to test and reuse.
-- `src/components/word/` — board, rack, and game screen.
+- `src/games/` — pure rules engines (`word/`, `checkers/`) with unit tests, and
+  `index.ts`, the registry the rest of the app uses. No UI or network code.
+- `src/components/word/`, `src/components/checkers/` — each game's screen.
+- `src/lib/notifications.web.ts` + `public/firebase-messaging-sw.js` — web push sign-up.
+- `functions/index.js` — Cloud Function that sends "your turn" / "game over" pushes.
+- `public/` — web app manifest, icons, and HTML template.
 - `src/lib/games.ts` — online games in Firestore (create/join/move in transactions).
 - `src/lib/localGames.ts` — pass-and-play games stored on the device.
 - `app/` — screens (Expo Router).
@@ -74,5 +107,5 @@ package, bundled into the app (`npm run build:dictionary` regenerates it).
 - Both racks are stored in the shared game document, so a determined player *could* peek at
   the other's tiles via the Firebase API (the app never shows them). Fixing that needs a
   Cloud Function — fine to skip when playing with someone you trust.
-- No push notifications yet ("your turn").
-- Checkers is next.
+- Notifications are for the installed web app. A native app-store build would need
+  `expo-notifications` added.
