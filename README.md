@@ -22,23 +22,24 @@ replace Flash Deck's rules).
 1. [console.firebase.google.com](https://console.firebase.google.com) → **Add project**.
 2. **Build → Authentication → Get started → Email/Password → Enable.**
 3. **Build → Firestore Database → Create database** (production mode, any region).
-4. **Upgrade to the Blaze plan** (bottom-left "Upgrade"). Needed only for the
-   notification sender (a Cloud Function). It asks for a card, but two people playing
-   stays far inside the free allowance — expect $0. You can set a budget alert of $1.
 5. Project settings → **General → Your apps → Web (`</>`)** → register an app → copy the
    config values.
-6. Project settings → **Cloud Messaging → Web Push certificates → Generate key pair** →
-   copy the key.
+
+Optional — "your turn" notifications: upgrade to the **Blaze plan** (needed for the Cloud
+Function that sends them), create a key under Project settings → **Cloud Messaging → Web
+Push certificates**, put it in `.env` as `EXPO_PUBLIC_FIREBASE_VAPID_KEY`, then run
+`npm run deploy:notifications` and `npm run deploy`. Without the key, the app simply never
+offers notifications.
 
 ### 2. Configure and deploy
 
 ```bash
 git clone https://github.com/benjunk44/twoplayergames && cd twoplayergames
 npm install && (cd functions && npm install)
-cp .env.example .env              # paste the config values and the Web Push key
+cp .env.example .env              # paste the config values
 npx firebase-tools login
 npx firebase-tools use --add      # pick your project, alias "default"
-npm run deploy                    # builds the web app; deploys hosting, rules, and the function
+npm run deploy                    # builds the web app; deploys it and the database rules
 ```
 
 The app is now live at `https://<your-project-id>.web.app`. After later code changes, run
@@ -50,7 +51,7 @@ The app is now live at `https://<your-project-id>.web.app`. After later code cha
   Home Screen icon (notifications only work that way on iPhone, iOS 16.4+).
 - **Android:** open the link in Chrome → ⋮ menu → **Install app** / **Add to Home screen**.
 
-Then each of you: create an account → tap **Turn on notifications** on the home screen.
+Then each of you creates an account.
 
 ## Development
 

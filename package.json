@@ -12,8 +12,9 @@
     "typecheck": "tsc --noEmit",
     "build:dictionary": "node scripts/build-dictionary.mjs",
     "build:web": "expo export --platform web",
-    "deploy": "npm run build:web && npx firebase-tools deploy",
-    "deploy:web": "npm run build:web && npx firebase-tools deploy --only hosting"
+    "deploy": "npm run build:web && npx firebase-tools deploy --only hosting,firestore",
+    "deploy:web": "npm run build:web && npx firebase-tools deploy --only hosting",
+    "deploy:notifications": "npx firebase-tools deploy --only functions"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "^3.1.1",
