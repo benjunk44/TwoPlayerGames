@@ -34,5 +34,9 @@ export function friendlyAuthError(e: unknown): string {
   if (code.includes('email-already-in-use')) return 'That email already has an account — sign in instead.'
   if (code.includes('weak-password')) return 'Password must be at least 6 characters.'
   if (code.includes('invalid-email')) return "That email address doesn't look right."
+  if (code.includes('network-request-failed'))
+    return "Couldn't reach the sign-in server. Check your connection — a VPN or ad blocker can block it."
+  if (code.includes('too-many-requests')) return 'Too many attempts — wait a minute and try again.'
+  if (code.includes('operation-not-allowed')) return 'Email sign-in is turned off in the Firebase console (Authentication → Sign-in method).'
   return (e as Error).message || 'Something went wrong.'
 }
