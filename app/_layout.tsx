@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar'
 import { ActivityIndicator, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { AuthProvider, useAuth } from '../src/lib/AuthContext'
+import { WordThemeProvider } from '../src/lib/WordThemeContext'
 import { colors } from '../src/lib/theme'
 
 function RootNavigator() {
@@ -21,8 +22,10 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <StatusBar style="dark" />
-        <RootNavigator />
+        <WordThemeProvider>
+          <StatusBar style="dark" />
+          <RootNavigator />
+        </WordThemeProvider>
       </AuthProvider>
     </SafeAreaProvider>
   )

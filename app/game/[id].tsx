@@ -8,12 +8,14 @@ import { useAuth } from '../../src/lib/AuthContext'
 import { createOnlineRematch, submitOnlineMove, type Game } from '../../src/lib/games'
 import { createLocalRematch, submitLocalMove } from '../../src/lib/localGames'
 import { useGame } from '../../src/lib/useGames'
+import { useWordTheme } from '../../src/lib/WordThemeContext'
 import { colors } from '../../src/lib/theme'
 
 export default function GameScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const { user } = useAuth()
   const { game, loading, error } = useGame(id)
+  const { theme } = useWordTheme()
 
   if (loading) {
     return (
@@ -53,7 +55,12 @@ export default function GameScreen() {
   }
 
   return (
-    <Screen back scroll={false}>
+    <Screen
+      back
+      scroll={false}
+      background={game.kind === 'word' ? theme.background : undefined}
+      tint={game.kind === 'word' ? theme.accent : undefined}
+    >
       {/* Remount on every move so per-turn UI state (placed tiles, selection) resets cleanly. */}
       {game.kind === 'checkers' ? (
         <CheckersGame key={`${game.id}:${game.version}`} game={game} me={seat} onMove={onMove} onRematch={onRematch} />

@@ -1,61 +1,73 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { forwardRef } from 'react'
+import { StyleSheet, Text, View } from 'react-native'
 import { BLANK, letterPoints } from '../../games/word/rules'
-import { colors } from '../../lib/theme'
+import type { WordTheme } from '../../games/word/themes'
+import DragTile, { type DragHandlers } from './DragTile'
 
 export interface RackSlot {
   slot: number
   letter: string
 }
 
+export const RACK_TILE = 44
+export const RACK_GAP = 6
+
 interface Props {
   tiles: RackSlot[]
   selected: Set<number>
-  onPressTile: (slot: number) => void
-  hidden?: boolean
+  dragging: number | null
+  theme: WordTheme
+  drag: (slot: number) => DragHandlers
+  disabled?: boolean
 }
 
-export default function Rack({ tiles, selected, onPressTile, hidden }: Props) {
+/** The player's tiles. The inner row is measured by the parent to work out drop positions. */
+const Rack = forwardRef<View, Props>(function Rack({ tiles, selected, dragging, theme, drag, disabled }, ref) {
   return (
     <View style={styles.rack}>
-      {tiles.map(({ slot, letter }) => {
-        const isSelected = selected.has(slot)
-        return (
-          <Pressable
+      <View ref={ref} style={styles.row} collapsable={false}>
+        {tiles.map(({ slot, letter }) => (
+          <DragTile
             key={slot}
-            onPress={() => onPressTile(slot)}
-            style={[styles.tile, isSelected && styles.selected]}
-            accessibilityLabel={letter === BLANK ? 'blank tile' : `tile ${letter}`}
+            handlers={drag(slot)}
+            disabled={disabled}
+            style={[
+              styles.tile,
+              { backgroundColor: theme.tile, borderColor: theme.tileEdge },
+              selected.has(slot) && [styles.selected, { borderColor: theme.pendingEdge }],
+              dragging === slot && { opacity: 0.25 },
+            ]}
           >
-            <Text style={styles.letter}>{hidden ? '' : letter === BLANK ? '' : letter}</Text>
-            {!hidden && letter !== BLANK && <Text style={styles.points}>{letterPoints(letter)}</Text>}
-          </Pressable>
-        )
-      })}
-      {tiles.length === 0 && <Text style={styles.empty}>Rack empty</Text>}
+            <Text
+              style={[styles.letter, { color: theme.tileText }]}
+              accessibilityLabel={letter === BLANK ? 'blank tile' : `tile ${letter}`}
+            >
+              {letter === BLANK ? ' ' : letter}
+            </Text>
+            {letter !== BLANK && <Text style={[styles.points, { color: theme.tileText }]}>{letterPoints(letter)}</Text>}
+          </DragTile>
+        ))}
+        {tiles.length === 0 && <Text style={[styles.empty, { color: theme.textMuted }]}>Rack empty</Text>}
+      </View>
     </View>
   )
-}
+})
 
 const styles = StyleSheet.create({
-  rack: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 6,
-    minHeight: 52,
-    paddingVertical: 6,
-  },
+  rack: { alignItems: 'center', minHeight: 60, paddingVertical: 6 },
+  row: { flexDirection: 'row', gap: RACK_GAP },
   tile: {
-    width: 44,
+    width: RACK_TILE,
     height: 48,
-    backgroundColor: colors.tile,
     borderRadius: 6,
     borderBottomWidth: 4,
-    borderColor: colors.tileBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  selected: { transform: [{ translateY: -8 }], borderColor: colors.accent, borderWidth: 2, borderBottomWidth: 4 },
-  letter: { fontSize: 24, fontWeight: '800', color: colors.tileText },
-  points: { position: 'absolute', right: 4, bottom: 2, fontSize: 11, fontWeight: '600', color: colors.tileText },
-  empty: { color: colors.textMuted, alignSelf: 'center' },
+  selected: { transform: [{ translateY: -8 }], borderWidth: 2, borderBottomWidth: 4 },
+  letter: { fontSize: 24, fontWeight: '800' },
+  points: { position: 'absolute', right: 4, bottom: 2, fontSize: 11, fontWeight: '600' },
+  empty: { alignSelf: 'center', paddingVertical: 14 },
 })
+
+export default Rack

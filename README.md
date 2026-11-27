@@ -69,7 +69,11 @@ npm run typecheck
 
 ## Tile Words rules
 
-- 15×15 board, 100 tiles (2 blanks), 7-tile racks.
+- Classic 15×15 bonus-square layout and the standard 100-tile set and letter values, 7-tile racks.
+- Drag tiles from your rack onto the board (or tap a tile, then a square); drag placed tiles to
+  move them, or off the board to take them back. The live preview shows the words, the score,
+  and whether every word is valid before you submit. Invalid words can't be played (no challenges).
+- Four color themes (Traditional, Midnight, Blossom, Ocean), chosen per player via 🎨 Theme.
 - First word must cover the center ★ and is doubled.
 - Words must be in a single row or column, connect to existing tiles, and every word formed
   (including crossings) must be in the dictionary.
@@ -81,7 +85,9 @@ npm run typecheck
   remaining tile values).
 
 The dictionary (~270k words) is the MIT-licensed [`word-list`](https://www.npmjs.com/package/word-list)
-package, bundled into the app (`npm run build:dictionary` regenerates it).
+package, with two-letter words aligned exactly to the official North American tournament list
+plus a few recent official additions (`npm run build:dictionary` regenerates it). The official
+tournament dictionaries themselves are licensed and can't be bundled.
 
 ## Checkers rules
 

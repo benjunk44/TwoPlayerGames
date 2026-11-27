@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react'
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
-import Board from './Board'
-import Rack, { type RackSlot } from './Rack'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { StatusBar } from 'expo-status-bar'
+import Board, { TileFace } from './Board'
+import Rack, { RACK_GAP, RACK_TILE, type RackSlot } from './Rack'
+import type { DragHandlers } from './DragTile'
 import {
   evaluatePlay,
   type BoardTile,
@@ -13,8 +15,9 @@ import {
 } from '../../games/word/engine'
 import { isWord } from '../../games/word/dictionary'
 import { BLANK, BOARD_SIZE, RACK_SIZE } from '../../games/word/rules'
+import { THEMES, THEME_ORDER, type WordTheme } from '../../games/word/themes'
+import { useWordTheme } from '../../lib/WordThemeContext'
 import type { Game } from '../../lib/games'
-import { colors } from '../../lib/theme'
 
 interface Props {
   game: Game
@@ -28,9 +31,30 @@ interface Pending extends Placement {
   slot: number
 }
 
+type DragSource = { from: 'rack'; slot: number } | { from: 'board'; index: number; slot: number }
+
+interface Rect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
+const GHOST = 46 // size of the tile that follows your finger
+const LIFT = 44 // the dragged tile floats this far above the finger so you can see where it goes
+
+function measure(view: View | null): Promise<Rect | null> {
+  return new Promise((resolve) => {
+    if (!view) return resolve(null)
+    view.measureInWindow((x, y, width, height) => resolve({ x, y, width, height }))
+  })
+}
 
 export default function WordGame({ game, me, onMove, onRematch }: Props) {
+  const { theme, setTheme } = useWordTheme()
+  const styles = useMemo(() => makeStyles(theme), [theme])
+
   const state = game.state as WordGameState
   const { playerNames } = game
   const names = [playerNames[0], playerNames[1] ?? 'Opponent']
@@ -44,12 +68,22 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
   const [selected, setSelected] = useState<number | null>(null)
   const [swapMode, setSwapMode] = useState(false)
   const [swapSel, setSwapSel] = useState<Set<number>>(new Set())
-  const [blankAt, setBlankAt] = useState<{ slot: number; index: number } | null>(null)
+  const [blankAt, setBlankAt] = useState<{ slot: number; index: number; replacing?: number } | null>(null)
   const [confirm, setConfirm] = useState<'pass' | 'resign' | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [zoom, setZoom] = useState(false)
+  const [themeOpen, setThemeOpen] = useState(false)
   const [revealed, setRevealed] = useState(!isLocal || state.status !== 'active')
+
+  // ----- drag state -----
+  const [drag, setDrag] = useState<DragSource | null>(null)
+  const [hover, setHover] = useState<number | null>(null)
+  const ghost = useRef(new Animated.ValueXY({ x: -999, y: -999 })).current
+  const rootRef = useRef<View>(null)
+  const boardRef = useRef<View>(null)
+  const rackRef = useRef<View>(null)
+  const rects = useRef<{ root: Rect | null; board: Rect | null; rack: Rect | null }>({ root: null, board: null, rack: null })
 
   const { width } = useWindowDimensions()
   const boardWidth = Math.min(width, 560) - 16
@@ -67,26 +101,55 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
   )
 
   const lastMove = [...state.history].reverse().find((h) => h.type !== 'resign')
-  const highlight = useMemo(
-    () => new Set(lastMove?.type === 'play' ? (lastMove.indices ?? []) : []),
-    [lastMove],
-  )
+  const highlight = useMemo(() => new Set(lastMove?.type === 'play' ? (lastMove.indices ?? []) : []), [lastMove])
 
   const preview = useMemo(
     () => (pending.length > 0 ? evaluatePlay(state, actor, pending, isWord) : null),
     [pending, state, actor],
   )
 
-  function resetSelection() {
+  const isFree = (index: number) => !state.board[index] && !pending.some((p) => p.index === index)
+
+  // ----- placing tiles -----
+
+  function placeFromRack(slot: number, index: number) {
+    if (!myTurn || !isFree(index)) return
+    const letter = rack[slot]
+    if (letter === BLANK) {
+      setBlankAt({ slot, index })
+      return
+    }
+    setPending((prev) => [...prev, { slot, index, letter, blank: false }])
     setSelected(null)
-    setConfirm(null)
     setError(null)
   }
 
+  function movePending(from: number, to: number) {
+    if (!isFree(to)) return
+    setPending((prev) => prev.map((p) => (p.index === from ? { ...p, index: to } : p)))
+  }
+
+  function returnPending(index: number) {
+    setPending((prev) => prev.filter((p) => p.index !== index))
+  }
+
+  /** Moves `slot` to position `pos` among the tiles currently visible on the rack. */
+  function reorder(slot: number, pos: number) {
+    setOrder((prev) => {
+      const without = prev.filter((s) => s !== slot)
+      const visible = without.filter((s) => s < rack.length && (!usedSlots.has(s) || s === slot))
+      const target = visible[pos]
+      const at = target === undefined ? without.length : without.indexOf(target)
+      return [...without.slice(0, at), slot, ...without.slice(at)]
+    })
+  }
+
+  // ----- tapping (still works alongside dragging) -----
+
   function pressRackTile(slot: number) {
-    if (!myTurn) return
     setConfirm(null)
     setError(null)
+    if (!myTurn) return
     if (swapMode) {
       const next = new Set(swapSel)
       if (next.has(slot)) next.delete(slot)
@@ -101,24 +164,115 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
     if (!myTurn || swapMode) return
     setConfirm(null)
     setError(null)
-    const existing = pending.find((p) => p.index === index)
-    if (existing) {
-      setPending(pending.filter((p) => p.index !== index))
+    if (pending.some((p) => p.index === index)) {
+      returnPending(index)
       return
     }
-    if (state.board[index] || selected === null) return
-    const letter = rack[selected]
-    if (letter === BLANK) {
-      setBlankAt({ slot: selected, index })
-      return
-    }
-    setPending([...pending, { slot: selected, index, letter, blank: false }])
-    setSelected(null)
+    if (selected !== null) placeFromRack(selected, index)
   }
+
+  // ----- dragging -----
+
+  function boardIndexAt(x: number, y: number): number | null {
+    const b = rects.current.board
+    if (!b) return null
+    const cell = b.width / BOARD_SIZE
+    const col = Math.floor((x - b.x) / cell)
+    const row = Math.floor((y - b.y) / cell)
+    if (row < 0 || col < 0 || row >= BOARD_SIZE || col >= BOARD_SIZE) return null
+    return row * BOARD_SIZE + col
+  }
+
+  function rackPositionAt(x: number, y: number): number | null {
+    const r = rects.current.rack
+    if (!r) return null
+    if (y < r.y - 30 || y > r.y + r.height + 30 || x < r.x - 40 || x > r.x + r.width + 40) return null
+    return Math.max(0, Math.floor((x - r.x) / (RACK_TILE + RACK_GAP)))
+  }
+
+  function moveGhost(x: number, y: number) {
+    const root = rects.current.root
+    if (!root) return
+    ghost.setValue({ x: x - root.x - GHOST / 2, y: y - root.y - GHOST / 2 - LIFT })
+    const idx = boardIndexAt(x, y - LIFT)
+    const next = idx !== null && myTurn && isFree(idx) ? idx : null
+    setHover((h) => (h === next ? h : next))
+  }
+
+  function startDrag(source: DragSource, x: number, y: number) {
+    setDrag(source)
+    setSelected(null)
+    setConfirm(null)
+    setError(null)
+    Promise.all([measure(rootRef.current), measure(boardRef.current), measure(rackRef.current)]).then(
+      ([root, board, rackRect]) => {
+        rects.current = { root, board, rack: rackRect }
+        moveGhost(x, y)
+      },
+    )
+  }
+
+  function endDrag(x: number, y: number) {
+    const source = drag
+    setDrag(null)
+    setHover(null)
+    ghost.setValue({ x: -999, y: -999 })
+    if (!source) return
+    const idx = boardIndexAt(x, y - LIFT)
+    const rackPos = rackPositionAt(x, y)
+
+    if (source.from === 'rack') {
+      if (idx !== null) placeFromRack(source.slot, idx)
+      else if (rackPos !== null) reorder(source.slot, rackPos)
+      return
+    }
+    // Dragging a tile already placed this turn.
+    if (idx !== null) {
+      if (idx !== source.index) movePending(source.index, idx)
+      return
+    }
+    returnPending(source.index)
+    if (rackPos !== null) reorder(source.slot, rackPos)
+  }
+
+  function cancelDrag() {
+    setDrag(null)
+    setHover(null)
+    ghost.setValue({ x: -999, y: -999 })
+  }
+
+  const rackDrag = (slot: number): DragHandlers => ({
+    onDragStart: (x, y) => {
+      if (!swapMode) startDrag({ from: 'rack', slot }, x, y)
+    },
+    onDragMove: moveGhost,
+    onDragEnd: endDrag,
+    onDragCancel: cancelDrag,
+    onTap: () => pressRackTile(slot),
+  })
+
+  const pendingDrag = (index: number): DragHandlers => ({
+    onDragStart: (x, y) => {
+      const p = pending.find((q) => q.index === index)
+      if (p) startDrag({ from: 'board', index, slot: p.slot }, x, y)
+    },
+    onDragMove: moveGhost,
+    onDragEnd: endDrag,
+    onDragCancel: cancelDrag,
+    onTap: () => pressSquare(index),
+  })
+
+  const dragTile: BoardTile | null = drag
+    ? drag.from === 'rack'
+      ? { letter: rack[drag.slot] === BLANK ? ' ' : rack[drag.slot], blank: rack[drag.slot] === BLANK }
+      : (pendingMap.get(drag.index) ?? null)
+    : null
+
+  // ----- actions -----
 
   function chooseBlankLetter(letter: string) {
     if (!blankAt) return
-    setPending([...pending, { slot: blankAt.slot, index: blankAt.index, letter, blank: true }])
+    setPending((prev) => [...prev, { slot: blankAt.slot, index: blankAt.index, letter, blank: true }])
     setBlankAt(null)
     setSelected(null)
   }
@@ -167,10 +321,13 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
     void send({ type: 'resign' })
   }
 
+  const statusBar = <StatusBar style={theme.dark ? 'light' : 'dark'} />
+
   // ----- pass-and-play handoff screen -----
   if (!revealed) {
     return (
       <View style={styles.handoff}>
+        {statusBar}
         <Text style={styles.handoffTitle}>{names[state.turn]}'s turn</Text>
         <Text style={styles.handoffSub}>
           Pass the phone to {names[state.turn]}.{'\n'}Tiles stay hidden until they tap below.
@@ -184,11 +341,37 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
   }
 
   const boardView = (
-    <Board board={state.board} pending={pendingMap} highlight={highlight} cellSize={cellSize} onPressSquare={pressSquare} />
+    <Board
+      ref={boardRef}
+      board={state.board}
+      pending={pendingMap}
+      highlight={highlight}
+      hover={hover}
+      hidden={drag?.from === 'board' ? drag.index : null}
+      cellSize={cellSize}
+      theme={theme}
+      onPressSquare={pressSquare}
+      pendingDrag={pendingDrag}
+    />
   )
 
+  let message: ReactNode
+  if (state.status === 'finished') message = <Text style={styles.finished}>{finishedText(state, names)}</Text>
+  else if (error) message = <Text style={styles.error}>{error}</Text>
+  else if (swapMode) message = <Text style={styles.hint}>Tap tiles to swap, then Swap.</Text>
+  else if (preview?.ok)
+    message = (
+      <Text style={styles.previewOk}>
+        ✓ {preview.words.map((w) => w.word).join(', ')} · {preview.score} pts{preview.bonus ? ' (all 7 tiles +50!)' : ''}
+      </Text>
+    )
+  else if (preview) message = <Text style={preview.invalidWords ? styles.invalid : styles.hint}>{preview.invalidWords ? '✗ ' : ''}{preview.error}</Text>
+  else if (myTurn) message = <Text style={styles.hint}>Drag tiles onto the board.</Text>
+  else message = <Text style={styles.hint}>Waiting for {names[state.turn]}…</Text>
+
   return (
-    <View style={styles.container}>
+    <View ref={rootRef} style={styles.container} collapsable={false}>
+      {statusBar}
       {/* Scoreboard */}
       <View style={styles.scores}>
         {[0, 1].map((p) => (
@@ -212,63 +395,70 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
       {/* Board */}
       <View style={styles.boardArea}>
         {zoom ? (
-          <ScrollView style={{ maxHeight: baseCell * BOARD_SIZE + 4 }} contentContainerStyle={{ alignItems: 'flex-start' }}>
-            <ScrollView horizontal>{boardView}</ScrollView>
+          <ScrollView style={{ maxHeight: baseCell * BOARD_SIZE + 4 }} scrollEnabled={!drag}>
+            <ScrollView horizontal scrollEnabled={!drag}>
+              {boardView}
+            </ScrollView>
           </ScrollView>
         ) : (
           boardView
         )}
       </View>
 
-      {/* Message line */}
-      <View style={styles.messageRow}>
-        {state.status === 'finished' ? (
-          <Text style={styles.finished}>{finishedText(state, names)}</Text>
-        ) : error ? (
-          <Text style={styles.error}>{error}</Text>
-        ) : swapMode ? (
-          <Text style={styles.hint}>Tap tiles to swap, then Confirm.</Text>
-        ) : preview ? (
-          preview.ok ? (
-            <Text style={styles.previewOk}>
-              {preview.words.map((w) => w.word).join(', ')} · {preview.score} pts{preview.bonus ? ' (full rack +50!)' : ''}
-            </Text>
-          ) : (
-            <Text style={styles.hint}>{preview.error}</Text>
-          )
-        ) : myTurn ? (
-          <Text style={styles.hint}>
-            {selected !== null ? 'Now tap a square on the board.' : 'Tap a tile, then a square.'}
-          </Text>
-        ) : (
-          <Text style={styles.hint}>Waiting for {names[state.turn]}…</Text>
-        )}
-      </View>
+      <View style={styles.messageRow}>{message}</View>
 
-      <Rack tiles={rackTiles} selected={swapMode ? swapSel : new Set(selected === null ? [] : [selected])} onPressTile={pressRackTile} />
+      <Rack
+        ref={rackRef}
+        tiles={rackTiles}
+        selected={swapMode ? swapSel : new Set(selected === null ? [] : [selected])}
+        dragging={drag?.from === 'rack' ? drag.slot : null}
+        theme={theme}
+        drag={rackDrag}
+      />
 
       {/* Actions */}
       {state.status === 'finished' ? (
         <View style={styles.actions}>
-          <Pressable style={[styles.button, styles.primary, styles.grow]} onPress={onRematch}>
-            <Text style={styles.primaryText}>Rematch</Text>
-          </Pressable>
+          <Btn styles={styles} label="Rematch" primary grow onPress={onRematch} />
         </View>
       ) : swapMode ? (
         <View style={styles.actions}>
-          <Btn label="Cancel" onPress={() => { setSwapMode(false); setSwapSel(new Set()) }} />
-          <Btn label={`Swap ${swapSel.size || ''}`.trim()} primary disabled={busy || swapSel.size === 0} onPress={confirmSwap} grow />
+          <Btn
+            styles={styles}
+            label="Cancel"
+            onPress={() => {
+              setSwapMode(false)
+              setSwapSel(new Set())
+            }}
+          />
+          <Btn styles={styles} label={`Swap ${swapSel.size || ''}`.trim()} primary grow disabled={busy || swapSel.size === 0} onPress={confirmSwap} />
         </View>
       ) : (
         <View style={styles.actions}>
-          <Btn label={pending.length ? 'Recall' : 'Shuffle'} onPress={() => (pending.length ? (setPending([]), resetSelection()) : shuffle())} />
           <Btn
+            styles={styles}
+            label={pending.length ? 'Recall' : 'Shuffle'}
+            onPress={() => {
+              if (pending.length) {
+                setPending([])
+                setSelected(null)
+                setError(null)
+              } else shuffle()
+            }}
+          />
+          <Btn
+            styles={styles}
             label="Swap"
             disabled={!myTurn || state.bag.length < RACK_SIZE}
-            onPress={() => { setPending([]); resetSelection(); setSwapMode(true) }}
+            onPress={() => {
+              setPending([])
+              setSelected(null)
+              setSwapMode(true)
+            }}
           />
-          <Btn label={confirm === 'pass' ? 'Sure?' : 'Pass'} disabled={!myTurn || busy} onPress={pressPass} />
+          <Btn styles={styles} label={confirm === 'pass' ? 'Sure?' : 'Pass'} disabled={!myTurn || busy} onPress={pressPass} />
           <Btn
+            styles={styles}
             label={busy ? '…' : preview?.ok ? `Play ${preview.score}` : 'Play'}
             primary
             grow
@@ -282,14 +472,29 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
         <Pressable onPress={() => setZoom(!zoom)}>
           <Text style={styles.footerLink}>{zoom ? 'Fit board' : 'Zoom board'}</Text>
         </Pressable>
-        {state.status === 'active' && (
+        <Pressable onPress={() => setThemeOpen(true)}>
+          <Text style={styles.footerLink}>🎨 Theme</Text>
+        </Pressable>
+        {state.status === 'active' ? (
           <Pressable onPress={pressResign}>
-            <Text style={[styles.footerLink, confirm === 'resign' && { color: colors.danger }]}>
+            <Text style={[styles.footerLink, confirm === 'resign' && { color: theme.danger }]}>
               {confirm === 'resign' ? 'Tap again to resign' : 'Resign'}
             </Text>
           </Pressable>
+        ) : (
+          <View />
         )}
       </View>
+
+      {/* The tile following your finger */}
+      {dragTile && (
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.ghost, { transform: ghost.getTranslateTransform() }]}
+        >
+          <TileFace tile={dragTile} size={GHOST} theme={theme} />
+        </Animated.View>
+      )}
 
       <Modal visible={!!blankAt} transparent animationType="fade" onRequestClose={() => setBlankAt(null)}>
         <View style={styles.modalBackdrop}>
@@ -308,17 +513,75 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
           </View>
         </View>
       </Modal>
+
+      <Modal visible={themeOpen} transparent animationType="fade" onRequestClose={() => setThemeOpen(false)}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setThemeOpen(false)}>
+          <View style={styles.modal}>
+            <Text style={styles.modalTitle}>Board theme</Text>
+            <Text style={styles.hint}>Only changes what you see — your opponent keeps their own.</Text>
+            <View style={styles.themeGrid}>
+              {THEME_ORDER.map((id) => (
+                <ThemeSwatch
+                  key={id}
+                  t={THEMES[id]}
+                  active={theme.id === id}
+                  onPress={() => {
+                    setTheme(id)
+                    setThemeOpen(false)
+                  }}
+                />
+              ))}
+            </View>
+          </View>
+        </Pressable>
+      </Modal>
     </View>
   )
 }
 
+function ThemeSwatch({ t, active, onPress }: { t: WordTheme; active: boolean; onPress: () => void }) {
+  const cells = ['TW', null, 'DL', null, 'DW', null, 'TL', null, 'START'] as const
+  return (
+    <Pressable onPress={onPress} style={[swatch.box, { backgroundColor: t.background, borderColor: active ? t.accent : t.border }]}>
+      <View style={[swatch.board, { backgroundColor: t.boardFrame }]}>
+        {cells.map((b, i) => (
+          <View key={i} style={[swatch.cell, { backgroundColor: b ? t.bonus[b] : t.square }]}>
+            {i === 3 && (
+              <View style={[swatch.tile, { backgroundColor: t.tile, borderColor: t.tileEdge }]}>
+                <Text style={[swatch.tileText, { color: t.tileText }]}>A</Text>
+              </View>
+            )}
+          </View>
+        ))}
+      </View>
+      <Text style={[swatch.name, { color: t.text }]}>
+        {active ? '✓ ' : ''}
+        {t.name}
+      </Text>
+    </Pressable>
+  )
+}
+
+const swatch = StyleSheet.create({
+  box: { width: 128, padding: 10, borderRadius: 14, borderWidth: 3, alignItems: 'center', gap: 8 },
+  board: { width: 78, height: 78, padding: 3, borderRadius: 4, flexDirection: 'row', flexWrap: 'wrap' },
+  cell: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
+  tile: { width: 22, height: 22, borderRadius: 3, borderBottomWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  tileText: { fontWeight: '800', fontSize: 13 },
+  name: { fontWeight: '700', fontSize: 14 },
+})
+
+type Styles = ReturnType<typeof makeStyles>
+
 function Btn({
+  styles,
   label,
   onPress,
   primary,
   disabled,
   grow,
 }: {
+  styles: Styles
   label: string
   onPress: () => void
   primary?: boolean
@@ -359,60 +622,76 @@ function finishedText(state: WordGameState, names: string[]): string {
   return `${names[state.winner]} wins ${state.scores[state.winner]}–${state.scores[state.winner === 0 ? 1 : 0]}!`
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', paddingHorizontal: 8, gap: 6 },
-  scores: { flexDirection: 'row', gap: 8, alignSelf: 'stretch', maxWidth: 560, width: '100%', alignItems: 'stretch' },
-  scoreCard: {
-    flex: 1,
-    backgroundColor: colors.surface,
-    borderRadius: 12,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  scoreCardActive: { borderColor: colors.accent },
-  scoreName: { color: colors.textMuted, fontSize: 13, fontWeight: '600' },
-  scoreValue: { color: colors.text, fontSize: 26, fontWeight: '800' },
-  statusRow: { flexDirection: 'row', justifyContent: 'space-between', width: '100%', maxWidth: 560, gap: 8 },
-  statusText: { color: colors.textMuted, fontSize: 12, flexShrink: 1 },
-  boardArea: { alignItems: 'center' },
-  messageRow: { minHeight: 20, justifyContent: 'center', paddingHorizontal: 8 },
-  hint: { color: colors.textMuted, fontSize: 13, textAlign: 'center' },
-  error: { color: colors.danger, fontSize: 13, fontWeight: '600', textAlign: 'center' },
-  previewOk: { color: colors.accent, fontSize: 14, fontWeight: '700', textAlign: 'center' },
-  finished: { color: colors.text, fontSize: 16, fontWeight: '800', textAlign: 'center' },
-  actions: { flexDirection: 'row', gap: 8, width: '100%', maxWidth: 560 },
-  button: {
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-  },
-  primary: { backgroundColor: colors.accent, borderColor: colors.accent },
-  grow: { flex: 1 },
-  disabled: { opacity: 0.4 },
-  buttonText: { color: colors.text, fontWeight: '600', fontSize: 15 },
-  primaryText: { color: '#fff', fontWeight: '700', fontSize: 15 },
-  footer: { flexDirection: 'row', justifyContent: 'space-between', width: '100%', maxWidth: 560, paddingHorizontal: 4 },
-  footerLink: { color: colors.textMuted, fontSize: 13, paddingVertical: 6 },
-  handoff: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 },
-  handoffTitle: { fontSize: 28, fontWeight: '800', color: colors.text },
-  handoffSub: { fontSize: 15, color: colors.textMuted, textAlign: 'center', lineHeight: 22 },
-  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center', padding: 16 },
-  modal: { backgroundColor: colors.surface, borderRadius: 16, padding: 16, gap: 12, alignItems: 'center', maxWidth: 360 },
-  modalTitle: { fontSize: 16, fontWeight: '700', color: colors.text },
-  letterGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 },
-  letterChoice: {
-    width: 40,
-    height: 40,
-    borderRadius: 6,
-    backgroundColor: colors.tile,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  letterChoiceText: { fontSize: 18, fontWeight: '800', color: colors.tileText },
-})
+function makeStyles(t: WordTheme) {
+  return StyleSheet.create({
+    container: { flex: 1, alignItems: 'center', paddingHorizontal: 8, gap: 6, backgroundColor: t.background },
+    scores: { flexDirection: 'row', gap: 8, alignSelf: 'stretch', maxWidth: 560, width: '100%', alignItems: 'stretch' },
+    scoreCard: {
+      flex: 1,
+      backgroundColor: t.surface,
+      borderRadius: 12,
+      paddingVertical: 8,
+      paddingHorizontal: 12,
+      borderWidth: 2,
+      borderColor: 'transparent',
+    },
+    scoreCardActive: { borderColor: t.accent },
+    scoreName: { color: t.textMuted, fontSize: 13, fontWeight: '600' },
+    scoreValue: { color: t.text, fontSize: 26, fontWeight: '800' },
+    statusRow: { flexDirection: 'row', justifyContent: 'space-between', width: '100%', maxWidth: 560, gap: 8 },
+    statusText: { color: t.textMuted, fontSize: 12, flexShrink: 1 },
+    boardArea: { alignItems: 'center' },
+    messageRow: { minHeight: 20, justifyContent: 'center', paddingHorizontal: 8 },
+    hint: { color: t.textMuted, fontSize: 13, textAlign: 'center' },
+    invalid: { color: t.danger, fontSize: 14, fontWeight: '700', textAlign: 'center' },
+    error: { color: t.danger, fontSize: 13, fontWeight: '600', textAlign: 'center' },
+    previewOk: { color: t.accent, fontSize: 14, fontWeight: '700', textAlign: 'center' },
+    finished: { color: t.text, fontSize: 16, fontWeight: '800', textAlign: 'center' },
+    actions: { flexDirection: 'row', gap: 8, width: '100%', maxWidth: 560 },
+    button: {
+      paddingVertical: 12,
+      paddingHorizontal: 14,
+      borderRadius: 10,
+      backgroundColor: t.surface,
+      borderWidth: 1,
+      borderColor: t.border,
+      alignItems: 'center',
+    },
+    primary: { backgroundColor: t.accent, borderColor: t.accent },
+    grow: { flex: 1 },
+    disabled: { opacity: 0.4 },
+    buttonText: { color: t.text, fontWeight: '600', fontSize: 15 },
+    primaryText: { color: t.accentText, fontWeight: '700', fontSize: 15 },
+    footer: { flexDirection: 'row', justifyContent: 'space-between', width: '100%', maxWidth: 560, paddingHorizontal: 4 },
+    footerLink: { color: t.textMuted, fontSize: 13, paddingVertical: 6 },
+    ghost: {
+      position: 'absolute',
+      left: 0,
+      top: 0,
+      width: GHOST,
+      height: GHOST,
+      shadowColor: '#000',
+      shadowOpacity: 0.35,
+      shadowRadius: 6,
+      shadowOffset: { width: 0, height: 4 },
+      elevation: 8,
+    },
+    handoff: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24, backgroundColor: t.background },
+    handoffTitle: { fontSize: 28, fontWeight: '800', color: t.text },
+    handoffSub: { fontSize: 15, color: t.textMuted, textAlign: 'center', lineHeight: 22 },
+    modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center', padding: 16 },
+    modal: { backgroundColor: t.surface, borderRadius: 16, padding: 16, gap: 12, alignItems: 'center', maxWidth: 360 },
+    modalTitle: { fontSize: 16, fontWeight: '700', color: t.text },
+    themeGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10 },
+    letterGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 },
+    letterChoice: {
+      width: 40,
+      height: 40,
+      borderRadius: 6,
+      backgroundColor: t.tile,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    letterChoiceText: { fontSize: 18, fontWeight: '800', color: t.tileText },
+  })
+}

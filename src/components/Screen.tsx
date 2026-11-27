@@ -8,11 +8,16 @@ export default function Screen({
   title,
   back,
   scroll = true,
+  background,
+  tint,
   children,
 }: {
   title?: string
   back?: boolean
   scroll?: boolean
+  /** Overrides for themed screens (Tile Words). */
+  background?: string
+  tint?: string
   children: ReactNode
 }) {
   const insets = useSafeAreaInsets()
@@ -20,7 +25,7 @@ export default function Screen({
     <View style={styles.header}>
       {back && (
         <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={12}>
-          <Text style={styles.back}>‹ Back</Text>
+          <Text style={[styles.back, tint ? { color: tint } : null]}>‹ Back</Text>
         </Pressable>
       )}
       {title && <Text style={styles.title}>{title}</Text>}
@@ -29,7 +34,7 @@ export default function Screen({
   const style = { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8 }
   if (!scroll) {
     return (
-      <View style={[styles.screen, style]}>
+      <View style={[styles.screen, style, background ? { backgroundColor: background } : null]}>
         {header}
         {children}
       </View>

@@ -33,6 +33,16 @@ describe('board & tiles', () => {
         expect(BONUS_SQUARES[idx(r, c)]).toBe(BONUS_SQUARES[idx(c, r)])
       }
   })
+  it('uses the classic bonus layout', () => {
+    expect(BONUS_SQUARES[idx(0, 0)]).toBe('TW')
+    expect(BONUS_SQUARES[idx(0, 7)]).toBe('TW')
+    expect(BONUS_SQUARES[idx(1, 1)]).toBe('DW')
+    expect(BONUS_SQUARES[idx(1, 5)]).toBe('TL')
+    expect(BONUS_SQUARES[idx(0, 3)]).toBe('DL')
+    expect(BONUS_SQUARES[idx(7, 3)]).toBe('DL')
+    const count = (b: string) => BONUS_SQUARES.filter((x) => x === b).length
+    expect([count('TW'), count('DW'), count('TL'), count('DL')]).toEqual([8, 16, 12, 24])
+  })
   it('deals 7 tiles each', () => {
     const s = newGame()
     expect(s.racks[0]).toHaveLength(7)
@@ -123,7 +133,7 @@ describe('later moves', () => {
       ],
       check,
     )
-    expect(r2).toMatchObject({ ok: true, score: 3 + 1 + 1 })
+    expect(r2).toMatchObject({ ok: true, score: 4 + 1 + 1 }) // H4 A1 T1
   })
 
   it('must connect to existing tiles', () => {
@@ -204,5 +214,9 @@ describe('dictionary', () => {
   it('knows common and two-letter words', () => {
     for (const w of ['cat', 'QI', 'ZA', 'XU', 'QUIZ', 'JOKERS']) expect(isWord(w)).toBe(true)
     expect(isWord('XQZT')).toBe(false)
+  })
+  it('two-letter words match the official list', () => {
+    for (const w of ['OK', 'EW', 'QI', 'ZA']) expect(isWord(w)).toBe(true)
+    for (const w of ['ZO', 'CH', 'JA', 'KY']) expect(isWord(w)).toBe(false)
   })
 })
