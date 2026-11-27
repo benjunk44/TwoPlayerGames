@@ -1,0 +1,33 @@
+# Builds, tests, and publishes the web app to Firebase Hosting on every push.
+# One-time setup: the FIREBASE_SERVICE_ACCOUNT_TWOPLAYERGAMES_FAF29 repository secret
+# (created by `npx firebase-tools init hosting:github`, see README).
+name: Deploy
+
+on:
+  push:
+    branches: [main, ccr-1e64d636-uww4vu]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run build:web
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TWOPLAYERGAMES_FAF29 }}
+          channelId: live
+          projectId: twoplayergames-faf29
