@@ -93,7 +93,7 @@ export function TileFace({
         styles.tile,
         { backgroundColor: theme.tile, borderColor: theme.tileEdge },
         pending && { backgroundColor: theme.tilePending, borderColor: theme.pendingEdge, borderWidth: 1.5 },
-        highlighted && { borderColor: theme.lastMove, borderWidth: 1.5 },
+        highlighted && { backgroundColor: theme.lastMoveTile, borderColor: theme.lastMove, borderWidth: 1.5, borderBottomWidth: 2.5 },
       ]}
     >
       <Text style={[styles.tileLetter, { fontSize: size * 0.58, color: tile.blank ? theme.blankText : theme.tileText }]}>

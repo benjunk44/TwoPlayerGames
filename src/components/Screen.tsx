@@ -10,6 +10,7 @@ export default function Screen({
   scroll = true,
   background,
   tint,
+  right,
   children,
 }: {
   title?: string
@@ -18,15 +19,24 @@ export default function Screen({
   /** Overrides for themed screens (Tile Words). */
   background?: string
   tint?: string
+  /** Optional control shown at the top right (e.g. a refresh button). */
+  right?: ReactNode
   children: ReactNode
 }) {
   const insets = useSafeAreaInsets()
-  const header = (title || back) && (
+  const header = (title || back || right) && (
     <View style={styles.header}>
-      {back && (
-        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={12}>
-          <Text style={[styles.back, tint ? { color: tint } : null]}>‹ Back</Text>
-        </Pressable>
+      {(back || right) && (
+        <View style={styles.topRow}>
+          {back ? (
+            <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={12}>
+              <Text style={[styles.back, tint ? { color: tint } : null]}>‹ Back</Text>
+            </Pressable>
+          ) : (
+            <View />
+          )}
+          {right}
+        </View>
       )}
       {title && <Text style={styles.title}>{title}</Text>}
     </View>
@@ -74,6 +84,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { paddingHorizontal: 20, gap: 16, maxWidth: 560, width: '100%', alignSelf: 'center' },
   header: { gap: 4, paddingHorizontal: 4 },
+  topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   back: { color: colors.accent, fontSize: 16, fontWeight: '600', paddingVertical: 4 },
   title: { color: colors.text, fontSize: 28, fontWeight: '800' },
   button: { backgroundColor: colors.accent, borderRadius: 12, paddingVertical: 14, alignItems: 'center' },

@@ -3,6 +3,7 @@ import {
   addDoc,
   collection,
   doc,
+  getDocFromServer,
   getDocs,
   limit,
   onSnapshot,
@@ -128,6 +129,12 @@ export function subscribeOnlineGame(id: string, onGame: (game: Game | null) => v
     (snap) => onGame(snap.exists() ? fromDoc(snap.id, snap.data()) : null),
     onError,
   )
+}
+
+/** Reads the game straight from the server, skipping any local cache. */
+export async function fetchOnlineGame(id: string): Promise<Game | null> {
+  const snap = await getDocFromServer(doc(requireDb(), 'games', id))
+  return snap.exists() ? fromDoc(snap.id, snap.data()) : null
 }
 
 export function subscribeMyOnlineGames(uid: string, onGames: (games: Game[]) => void, onError: (e: Error) => void) {

@@ -29,6 +29,7 @@ export interface WordTheme {
   tilePending: string
   pendingEdge: string
   lastMove: string
+  lastMoveTile: string // fill for the tiles of the most recent word
   blankText: string
 }
 
@@ -56,6 +57,7 @@ export const THEMES: Record<ThemeId, WordTheme> = {
     tilePending: '#FFF0C7',
     pendingEdge: '#2F6B4F',
     lastMove: '#D9772B',
+    lastMoveTile: '#FFB067',
     blankText: '#2F6B4F',
   },
   midnight: {
@@ -81,6 +83,7 @@ export const THEMES: Record<ThemeId, WordTheme> = {
     tilePending: '#B9F0DC',
     pendingEdge: '#2BB38A',
     lastMove: '#F2C14E',
+    lastMoveTile: '#F2C14E',
     blankText: '#14806A',
   },
   blossom: {
@@ -106,6 +109,7 @@ export const THEMES: Record<ThemeId, WordTheme> = {
     tilePending: '#FFF0F6',
     pendingEdge: '#9C3D8C',
     lastMove: '#E0569B',
+    lastMoveTile: '#FFD36E',
     blankText: '#9C3D8C',
   },
   ocean: {
@@ -131,6 +135,7 @@ export const THEMES: Record<ThemeId, WordTheme> = {
     tilePending: '#FFF6DE',
     pendingEdge: '#11698E',
     lastMove: '#E76F51',
+    lastMoveTile: '#7FD8C8',
     blankText: '#11698E',
   },
   forest: {
@@ -156,6 +161,7 @@ export const THEMES: Record<ThemeId, WordTheme> = {
     tilePending: '#F6E8C8',
     pendingEdge: '#3B6B33',
     lastMove: '#C2572B',
+    lastMoveTile: '#F2A65A',
     blankText: '#3B6B33',
   },
   mountain: {
@@ -181,6 +187,7 @@ export const THEMES: Record<ThemeId, WordTheme> = {
     tilePending: '#FFFFFF',
     pendingEdge: '#3D5A80',
     lastMove: '#E09A2D',
+    lastMoveTile: '#9EC5F0',
     blankText: '#3D5A80',
   },
 }

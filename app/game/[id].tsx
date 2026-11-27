@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { ActivityIndicator, Pressable, Share, StyleSheet, Text, View } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
 import Screen, { Button } from '../../src/components/Screen'
@@ -19,7 +20,7 @@ import { colors } from '../../src/lib/theme'
 export default function GameScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const { user } = useAuth()
-  const { game, loading, error } = useGame(id)
+  const { game, loading, error, refresh } = useGame(id)
   const { theme } = useWordTheme()
 
   if (loading) {
@@ -61,6 +62,7 @@ export default function GameScreen() {
 
   return (
     <Screen
+      right={<RefreshButton onRefresh={refresh} tint={game.kind === 'word' ? theme.accent : undefined} />}
       back
       scroll={game.kind === 'battle' || game.kind === 'go'}
       background={game.kind === 'word' ? theme.background : undefined}
@@ -91,6 +93,27 @@ export default function GameScreen() {
   )
 }
 
+/** Pulls the latest move from the server, for when an update seems slow to arrive. */
+function RefreshButton({ onRefresh, tint }: { onRefresh: () => Promise<void>; tint?: string }) {
+  const [state, setState] = useState<'idle' | 'busy' | 'done' | 'failed'>('idle')
+  async function press() {
+    setState('busy')
+    try {
+      await onRefresh()
+      setState('done')
+    } catch {
+      setState('failed')
+    }
+    setTimeout(() => setState('idle'), 1500)
+  }
+  const label = { idle: '↻ Refresh', busy: 'Refreshing…', done: '✓ Up to date', failed: "Couldn't refresh" }[state]
+  return (
+    <Pressable onPress={press} disabled={state === 'busy'} hitSlop={10} accessibilityLabel="refresh game">
+      <Text style={[styles.refresh, tint ? { color: tint } : null, state === 'failed' && { color: colors.danger }]}>{label}</Text>
+    </Pressable>
+  )
+}
+
 function WaitingRoom({ game }: { game: Game }) {
   const code = game.inviteCode ?? ''
   return (
@@ -118,4 +141,5 @@ const styles = StyleSheet.create({
   codeBox: { backgroundColor: colors.surface, borderRadius: 16, paddingVertical: 24, alignItems: 'center', borderWidth: 2, borderColor: colors.accent },
   code: { fontSize: 44, fontWeight: '800', letterSpacing: 8, color: colors.text },
   link: { color: colors.accent, padding: 8 },
+  refresh: { color: colors.accent, fontSize: 15, fontWeight: '600', paddingVertical: 4 },
 })
