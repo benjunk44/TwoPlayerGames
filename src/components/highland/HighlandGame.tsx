@@ -3,6 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensio
 import {
   ROUTES,
   canPlayOnRoute,
+  rulesOf,
   isBacker,
   routeOf,
   BIG_ROUTE,
@@ -91,6 +92,7 @@ export default function HighlandGame({ game, me, onMove, onRematch }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [armed, setArmed] = useState(false)
+  const [mulligan, setMulligan] = useState(false) // Callie's Custom: next route play ignores the order rules
   const lastResult = state.results.at(-1)
   const resultKey = `${game.id}:${lastResult?.round}`
   const finalKey = `${game.id}:final`
@@ -175,7 +177,12 @@ export default function HighlandGame({ game, me, onMove, onRematch }: Props) {
   }
 
   const selRoute = selected ? routeOf(selected) : null
-  const canPlay = myTurn && state.phase === 'play' && !!selected && canPlayOnRoute(state.routes[actor][selRoute!], selected)
+  const callie = rulesOf(state) === 'callie'
+  const playing = state.phase === 'play' || state.phase === 'final'
+  const mulliganUsed = !!state.mulligansUsed?.[actor]
+  const canPlay = myTurn && playing && !!selected && (mulligan || canPlayOnRoute(state.routes[actor][selRoute!], selected))
+  const finalLeft = state.finalPlays?.[actor] ?? 0
+  const playToRoute = () => selected && send({ type: 'play', card: selected, to: 'route', ...(mulligan ? { mulligan: true } : {}) })
 
   let message: string
   if (state.status === 'finished') {
@@ -188,6 +195,9 @@ export default function HighlandGame({ game, me, onMove, onRematch }: Props) {
   } else if (error) message = error
   else if (!myTurn) message = `Waiting for ${names[state.turn]}…`
   else if (state.phase === 'draw') message = 'Now draw: tap the deck, or the top card of a discard pile.'
+  else if (state.phase === 'final' && !selected)
+    message = `Deck's empty! Final plays: ${finalLeft} left for you — play or discard, no drawing.`
+  else if (mulligan && selected) message = `Mulligan: this card can go on your ${ROUTES[selRoute!].name} route in any order.`
   else if (!selected) message = 'Tap a card in your hand to play it.'
   else message = canPlay ? `Add it to your ${ROUTES[selRoute!].name} route, or discard it.` : `Too low for your ${ROUTES[selRoute!].name} route — discard it instead?`
 
@@ -201,7 +211,7 @@ export default function HighlandGame({ game, me, onMove, onRematch }: Props) {
           <Pressable
             key={i}
             disabled={!mine || !canPlay || selRoute !== i || busy}
-            onPress={() => selected && send({ type: 'play', card: selected, to: 'route' })}
+            onPress={playToRoute}
             style={[
               styles.route,
               { width: colW, borderColor: mine && canPlay && selRoute === i ? r.color : 'transparent' },
@@ -241,7 +251,7 @@ export default function HighlandGame({ game, me, onMove, onRematch }: Props) {
         active={state.status === 'active'}
         markers={[<Text key={0}>🧭</Text>, <Text key={1}>🧭</Text>]}
         values={state.totals.map((t) => `${t} pts`)}
-        subs={[0, 1].map(() => `Round ${state.round} of ${state.rounds}`)}
+        subs={[0, 1].map(() => `${callie ? "Callie's Custom · " : ''}Round ${state.round} of ${state.rounds}`)}
       />
 
       <Text style={styles.label}>{names[opponent]}'s routes · {routeTotal(state, opponent)} pts this round</Text>
@@ -253,7 +263,7 @@ export default function HighlandGame({ game, me, onMove, onRematch }: Props) {
           const pile = state.discards[i]
           const top = pile.at(-1)
           const canTake = myTurn && state.phase === 'draw' && !!top && state.justDiscarded !== i && !busy
-          const canDrop = myTurn && state.phase === 'play' && selRoute === i && !busy
+          const canDrop = myTurn && playing && selRoute === i && !busy
           return (
             <Pressable
               key={i}
@@ -273,7 +283,11 @@ export default function HighlandGame({ game, me, onMove, onRematch }: Props) {
         style={[styles.deck, myTurn && state.phase === 'draw' && styles.deckActive]}
         accessibilityLabel="deck"
       >
-        <Text style={styles.deckText}>🂠 Deck · {state.deck.length} left</Text>
+        <Text style={styles.deckText}>
+          {state.phase === 'final'
+            ? `Deck empty · final plays: ${names[0]} ${state.finalPlays?.[0] ?? 0}, ${names[1]} ${state.finalPlays?.[1] ?? 0}`
+            : `🂠 Deck · ${state.deck.length} left`}
+        </Text>
       </Pressable>
 
       <Text style={styles.label}>Your routes · {routeTotal(state, actor)} pts this round</Text>
@@ -287,12 +301,31 @@ export default function HighlandGame({ game, me, onMove, onRematch }: Props) {
         </View>
       ) : (
         myTurn &&
-        state.phase === 'play' && (
+        playing && (
           <View style={gameStyles.actions}>
             <GameButton label="Discard" disabled={!selected || busy} onPress={() => selected && send({ type: 'play', card: selected, to: 'discard' })} />
-            <GameButton label="Play on route" primary disabled={!canPlay || busy} onPress={() => selected && send({ type: 'play', card: selected, to: 'route' })} />
+            <GameButton label={mulligan ? 'Play (mulligan)' : 'Play on route'} primary disabled={!canPlay || busy} onPress={playToRoute} />
           </View>
         )
+      )}
+
+      {callie && state.status === 'active' && (
+        <View style={[styles.mulliganBox, mulligan && styles.mulliganOn, mulliganUsed && { opacity: 0.55 }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.mulliganTitle}>🎲 Mulligan {mulliganUsed ? '— used this round' : '— 1 per round'}</Text>
+            <Text style={styles.mulliganText}>Put any card on its route, ignoring the order rules (e.g. a 🤝 or a 2 after a 5).</Text>
+          </View>
+          {!mulliganUsed && (
+            <Pressable
+              disabled={!myTurn || !playing}
+              onPress={() => { setMulligan(!mulligan); setError(null) }}
+              style={[styles.mulliganButton, mulligan && styles.mulliganButtonOn, (!myTurn || !playing) && { opacity: 0.4 }]}
+              accessibilityLabel="mulligan"
+            >
+              <Text style={[styles.mulliganButtonText, mulligan && { color: '#fff' }]}>{mulligan ? 'Active ✓' : 'Use'}</Text>
+            </Pressable>
+          )}
+        </View>
       )}
 
       <View style={styles.hand}>
@@ -302,7 +335,7 @@ export default function HighlandGame({ game, me, onMove, onRematch }: Props) {
             card={c}
             w={handW}
             selected={selected === c}
-            onPress={myTurn && state.phase === 'play' ? () => { setSelected(selected === c ? null : c); setError(null) } : undefined}
+            onPress={myTurn && playing ? () => { setSelected(selected === c ? null : c); setError(null) } : undefined}
           />
         ))}
       </View>
@@ -415,6 +448,13 @@ const styles = StyleSheet.create({
   chipText: { color: '#fff', fontWeight: '800', fontSize: 11 },
   routeScore: { fontSize: 12, fontWeight: '800' },
   bonus: { fontSize: 10, fontWeight: '800', color: '#2E8B57' },
+  mulliganBox: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12, borderWidth: 2, borderColor: colors.border, backgroundColor: colors.surface, padding: 10 },
+  mulliganOn: { borderColor: '#7B4FA0', backgroundColor: '#F3ECFA' },
+  mulliganTitle: { fontWeight: '800', color: colors.text, fontSize: 14 },
+  mulliganText: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
+  mulliganButton: { borderRadius: 999, borderWidth: 2, borderColor: '#7B4FA0', paddingVertical: 8, paddingHorizontal: 14 },
+  mulliganButtonOn: { backgroundColor: '#7B4FA0' },
+  mulliganButtonText: { color: '#7B4FA0', fontWeight: '800' },
   bonusHint: { fontSize: 9, color: colors.textMuted },
   glow: { borderWidth: 2.5, borderColor: GLOW, shadowColor: GLOW, shadowOpacity: 0.9, shadowRadius: 5, shadowOffset: { width: 0, height: 0 } },
   toastWrap: { position: 'absolute', top: 70, left: 0, right: 0, alignItems: 'center' },
@@ -438,7 +478,7 @@ const styles = StyleSheet.create({
   deck: { alignSelf: 'stretch', borderRadius: 10, paddingVertical: 10, backgroundColor: '#2F5D8C', alignItems: 'center', opacity: 0.8 },
   deckActive: { opacity: 1, borderWidth: 3, borderColor: '#F2B705' },
   deckText: { color: '#fff', fontWeight: '800', fontSize: 15 },
-  hand: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, justifyContent: 'center', paddingTop: 10 },
+  hand: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 4, rowGap: 16, justifyContent: 'center', paddingTop: 12 },
   card: { borderRadius: 7, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'rgba(255,255,255,0.6)' },
   cardSelected: { transform: [{ translateY: -10 }], borderColor: '#F2B705', borderWidth: 3 },
   cardValue: { color: '#fff', fontWeight: '900' },

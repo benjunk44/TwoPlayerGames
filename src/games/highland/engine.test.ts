@@ -103,3 +103,75 @@ describe('turns', () => {
     expect(done.winner).toBe(null) // nobody started a route: 0-0
   })
 })
+
+describe("Callie's Custom Ruleset", () => {
+  function callie(): HighlandState {
+    const s = newHighlandGame(3, () => 0.3, 'callie')
+    s.hands = [
+      ['0-5', '1-7', '2-b0', '3-2', '4-9', '0-3', '1-2', '2-4', '0-b1', '1-9'],
+      ['0-6', '1-8', '2-5', '3-3', '4-10', '0-9', '1-3', '2-6', '3-9', '4-2'],
+    ]
+    s.deck = ['4-3', '4-4']
+    s.turn = 0
+    s.phase = 'play'
+    return s
+  }
+  it('deals 10 cards each', () => {
+    const s = newHighlandGame(3, Math.random, 'callie')
+    expect(s.hands[0]).toHaveLength(10)
+    expect(s.deck).toHaveLength(40)
+  })
+  it('a mulligan ignores the order rules, once per round', () => {
+    let s = run(callie(), [
+      [0, { type: 'play', card: '0-5', to: 'route' }],
+      [0, { type: 'draw', from: 'deck' }],
+      [1, { type: 'play', card: '3-3', to: 'discard' }],
+      [1, { type: 'draw', from: 'deck' }], // deck now empty -> final plays, player 0 first
+    ])
+    expect(s.phase).toBe('final')
+    expect(s.turn).toBe(0)
+    // Without a mulligan, a Backer after a number is refused; with it, it's allowed.
+    expect(applyHighlandMove(s, 0, { type: 'play', card: '0-b1', to: 'route' }).ok).toBe(false)
+    s = run(s, [[0, { type: 'play', card: '0-b1', to: 'route', mulligan: true }]])
+    expect(s.routes[0][0]).toEqual(['0-5', '0-b1'])
+    expect(s.mulligansUsed).toEqual([true, false])
+  })
+  it('a second mulligan in the same round is refused', () => {
+    const s = run(callie(), [
+      [0, { type: 'play', card: '0-5', to: 'route' }],
+      [0, { type: 'draw', from: 'deck' }],
+      [1, { type: 'play', card: '0-6', to: 'route' }],
+      [1, { type: 'draw', from: 'deck' }],
+      [0, { type: 'play', card: '0-3', to: 'route', mulligan: true }],
+      [1, { type: 'play', card: '0-9', to: 'route' }],
+    ])
+    expect(applyHighlandMove(s, 0, { type: 'play', card: '0-b1', to: 'route', mulligan: true })).toMatchObject({ ok: false })
+  })
+  it('after the deck runs out each player makes 2 more plays, then the round is scored', () => {
+    let s = run(callie(), [
+      [0, { type: 'play', card: '4-9', to: 'route' }],
+      [0, { type: 'draw', from: 'deck' }],
+      [1, { type: 'play', card: '4-10', to: 'route' }],
+      [1, { type: 'draw', from: 'deck' }], // deck empty
+    ])
+    expect(applyHighlandMove(s, 0, { type: 'draw', from: 'deck' }).ok).toBe(false)
+    s = run(s, [
+      [0, { type: 'play', card: '1-7', to: 'route' }],
+      [1, { type: 'play', card: '1-8', to: 'route' }],
+      [0, { type: 'play', card: '1-9', to: 'route' }],
+    ])
+    expect(s.results).toHaveLength(0)
+    s = run(s, [[1, { type: 'play', card: '2-5', to: 'discard' }]])
+    expect(s.results).toHaveLength(1)
+    // P0: route 4 has 9 (-11), route 1 has 7, 9 (-4) = -15. P1: 10 (-10), 8 (-12) = -22.
+    expect(s.results[0].score).toEqual([-15, -22])
+    expect(s.round).toBe(2)
+    expect(s.hands[0]).toHaveLength(10)
+    expect(s.mulligansUsed).toEqual([false, false])
+  })
+  it('traditional games refuse mulligans', () => {
+    const s = newHighlandGame(3, () => 0.3)
+    s.turn = 0
+    expect(applyHighlandMove(s, 0, { type: 'play', card: s.hands[0][0], to: 'route', mulligan: true }).ok).toBe(false)
+  })
+})

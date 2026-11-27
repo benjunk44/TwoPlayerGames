@@ -11,7 +11,7 @@ import RummyGame from '../../src/components/rummy/RummyGame'
 import HighlandGame from '../../src/components/highland/HighlandGame'
 import { GAMES, type AnyMove, type PlayerIndex } from '../../src/games'
 import { useAuth } from '../../src/lib/AuthContext'
-import { createOnlineRematch, submitOnlineMove, type Game } from '../../src/lib/games'
+import { acceptInvite, cancelGame, createOnlineRematch, submitOnlineMove, type Game } from '../../src/lib/games'
 import { createLocalRematch, submitLocalMove } from '../../src/lib/localGames'
 import { useGame } from '../../src/lib/useGames'
 import { useWordTheme } from '../../src/lib/WordThemeContext'
@@ -39,6 +39,7 @@ export default function GameScreen() {
   }
 
   if (game.status === 'waiting') return <WaitingRoom game={game} />
+  if (game.status === 'invited') return <InvitePending game={game} uid={user?.uid} />
 
   const local = game.mode === 'local'
   const seat = local ? null : (game.playerUids.indexOf(user?.uid ?? '') as PlayerIndex | -1)
@@ -111,6 +112,42 @@ function RefreshButton({ onRefresh, tint }: { onRefresh: () => Promise<void>; ti
     <Pressable onPress={press} disabled={state === 'busy'} hitSlop={10} accessibilityLabel="refresh game">
       <Text style={[styles.refresh, tint ? { color: tint } : null, state === 'failed' && { color: colors.danger }]}>{label}</Text>
     </Pressable>
+  )
+}
+
+function InvitePending({ game, uid }: { game: Game; uid?: string }) {
+  const { user } = useAuth()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const invitee = game.playerUids[1] === uid
+  async function run(fn: () => Promise<void>, leave: boolean) {
+    setBusy(true)
+    setError(null)
+    try {
+      await fn()
+      if (leave) router.replace('/')
+    } catch (e) {
+      setError((e as Error).message)
+      setBusy(false)
+    }
+  }
+  return (
+    <Screen title={invitee ? 'Game invitation' : 'Invitation sent'} back>
+      <Text style={styles.muted}>
+        {invitee
+          ? `${game.playerNames[0]} invited you to play ${GAMES[game.kind].name}.`
+          : `Waiting for ${game.playerNames[1]} to accept your ${GAMES[game.kind].name} invitation. They'll see it in their Current Games tab. This screen updates automatically.`}
+      </Text>
+      {error && <Text style={{ color: colors.danger }}>{error}</Text>}
+      {invitee ? (
+        <>
+          <Button label={busy ? 'Starting…' : 'Accept'} disabled={busy} onPress={() => run(() => acceptInvite(user!, game.id), false)} />
+          <Button label="Decline" variant="secondary" disabled={busy} onPress={() => run(() => cancelGame(game.id), true)} />
+        </>
+      ) : (
+        <Button label="Cancel invitation" variant="secondary" disabled={busy} onPress={() => run(() => cancelGame(game.id), true)} />
+      )}
+    </Screen>
   )
 }
 

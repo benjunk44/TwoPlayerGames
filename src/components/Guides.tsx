@@ -188,6 +188,10 @@ const GUIDES: Record<GameKind, () => ReactNode> = {
         Example: 🤝 + 3, 5, 7, 9 → 24 − 20 = 4 → ×2 = 8 points. Under each route you'll see the score before the multiplier (green or
         red), the multiplier in the route's color, and the +20 bonus once a route reaches 8 cards.
       </P>
+      <H>Callie's Custom Ruleset</H>
+      <Li>Pick it when starting a game. Each player starts with <B>10 cards</B> instead of 8.</Li>
+      <Li>When the deck runs out, the round isn't over yet: each player makes <B>2 more plays</B> from their hand (play or discard, no drawing), taking turns.</Li>
+      <Li>Each player gets <B>1 mulligan per round</B>. Tap <B>Use</B> in the 🎲 Mulligan box, then play a card onto its route ignoring the order rules — for example a 🤝 or a 2 after 🤝 4 5. It counts as your play for that turn.</Li>
       <H>End of a round</H>
       <Li>The round ends the moment the last deck card is drawn. Keep an eye on the deck count — sometimes drawing from discards stalls the round so you can finish a route.</Li>
     </>

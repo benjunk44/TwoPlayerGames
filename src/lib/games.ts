@@ -2,6 +2,7 @@
 import {
   addDoc,
   collection,
+  deleteDoc,
   doc,
   getDocFromServer,
   getDocs,
@@ -20,7 +21,7 @@ import { db } from './firebase'
 import { GAMES, startingState, type AnyMove, type AnyState, type GameKind, type GameOptions, type PlayerIndex } from '../games'
 
 export type { GameKind } from '../games'
-export type GameStatus = 'waiting' | 'active' | 'finished'
+export type GameStatus = 'waiting' | 'invited' | 'active' | 'finished'
 
 export interface Game {
   id: string
@@ -58,7 +59,10 @@ function makeInviteCode(): string {
 /** Rematches keep the same settings (e.g. Go board size). */
 function optionsOf(game: Game): GameOptions {
   if (game.kind === 'go') return { size: (game.state as { size: number }).size }
-  if (game.kind === 'highland') return { rounds: (game.state as { rounds: number }).rounds }
+  if (game.kind === 'highland') {
+    const h = game.state as { rounds: number; rules?: 'traditional' | 'callie' }
+    return { rounds: h.rounds, rules: h.rules ?? 'traditional' }
+  }
   return {}
 }
 
@@ -121,6 +125,50 @@ export async function joinGameByCode(user: User, rawCode: string): Promise<strin
     })
   })
   return ref.id
+}
+
+/** Invite a friend directly (no code). They accept from their Current Games tab. */
+export async function createInviteGame(
+  user: User,
+  kind: GameKind,
+  friend: { uid: string; name: string },
+  options?: GameOptions,
+): Promise<string> {
+  const ref = await addDoc(collection(requireDb(), 'games'), {
+    kind,
+    playerUids: [user.uid, friend.uid],
+    playerNames: [displayName(user), friend.name],
+    status: 'invited',
+    stateJson: JSON.stringify(startingState(kind, options)),
+    version: 0,
+    turnUid: null,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  })
+  return ref.id
+}
+
+export async function acceptInvite(user: User, id: string): Promise<void> {
+  const firestore = requireDb()
+  const ref = doc(firestore, 'games', id)
+  await runTransaction(firestore, async (tx) => {
+    const snap = await tx.get(ref)
+    const data = snap.data()
+    if (!data || data.status !== 'invited') throw new Error('That invitation is no longer open.')
+    if (data.playerUids[1] !== user.uid) throw new Error("This invitation isn't for you.")
+    const state: AnyState = JSON.parse(data.stateJson)
+    tx.update(ref, {
+      status: 'active',
+      playerNames: [data.playerNames[0], displayName(user)],
+      turnUid: data.playerUids[state.turn],
+      updatedAt: serverTimestamp(),
+    })
+  })
+}
+
+/** Decline an invitation, cancel one you sent, or cancel an unused invite code. */
+export async function cancelGame(id: string): Promise<void> {
+  await deleteDoc(doc(requireDb(), 'games', id))
 }
 
 export function subscribeOnlineGame(id: string, onGame: (game: Game | null) => void, onError: (e: Error) => void) {

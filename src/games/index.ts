@@ -24,6 +24,8 @@ export interface GameOptions {
   size?: number
   /** Highland Exploration: 1 (quick) or 3 rounds. */
   rounds?: number
+  /** Highland Exploration ruleset. */
+  rules?: 'traditional' | 'callie'
 }
 
 export interface GameInfo {
@@ -110,11 +112,11 @@ export const GAMES: Record<GameKind, GameInfo> = {
     kind: 'highland',
     name: 'Highland Exploration',
     tagline: 'Fund expeditions across the Highlands — but every route costs you.',
-    newState: (options) => newHighlandGame(options?.rounds ?? 3),
+    newState: (options) => newHighlandGame(options?.rounds ?? 3, Math.random, options?.rules ?? 'traditional'),
     apply: (s, p, m) => applyHighlandMove(s as HighlandState, p, m as HighlandMove),
     detail: (s, me, local) => {
       const h = s as HighlandState
-      return `Round ${h.round} of ${h.rounds} · ` + versus(h.totals[0], h.totals[1], me, local, 'points')
+      return `${h.rules === 'callie' ? "Callie's Custom · " : ''}Round ${h.round} of ${h.rounds} · ` + versus(h.totals[0], h.totals[1], me, local, 'points')
     },
   },
 }

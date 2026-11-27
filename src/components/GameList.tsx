@@ -37,6 +37,7 @@ function GameRow({ game, uid, showGameName }: { game: Game; uid?: string; showGa
   const title = game.mode === 'local' ? `${game.playerNames[0]} vs ${game.playerNames[1]}` : `vs ${game.playerNames[them] ?? '…'}`
   let detail: string
   if (game.status === 'waiting') detail = `Invite code ${game.inviteCode}`
+  else if (game.status === 'invited') detail = me === 1 ? 'Invited you — tap to accept' : 'Invite sent'
   else detail = info.detail(game.state, me, game.mode === 'local') + (game.mode === 'local' ? ' · on this phone' : '')
 
   return (

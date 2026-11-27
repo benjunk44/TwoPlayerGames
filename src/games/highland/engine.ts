@@ -13,12 +13,22 @@ export const ROUTES = [
   { name: 'Ruins', emoji: '🏰', color: '#B5762E' },
 ] as const
 export const HAND_SIZE = 8
+export const CALLIE_HAND_SIZE = 10
+export const CALLIE_FINAL_PLAYS = 2
+
+/**
+ * traditional: 8-card hands; the round ends when the last card is drawn.
+ * callie ("Callie's Custom Ruleset"): 10-card hands; when the deck runs out each player makes 2 more
+ * plays from their hand (no drawing); and each player has 1 mulligan per round, which lets them
+ * put a card on their route ignoring the rising-order / Backers-first rules.
+ */
+export type HighlandRules = 'traditional' | 'callie'
 export const START_COST = 20
 export const BIG_ROUTE = 8
 export const BIG_ROUTE_BONUS = 20
 
 export type HighlandMove =
-  | { type: 'play'; card: string; to: 'route' | 'discard' }
+  | { type: 'play'; card: string; to: 'route' | 'discard'; mulligan?: boolean }
   | { type: 'draw'; from: 'deck' }
   | { type: 'draw'; from: 'discard'; route: number }
   | { type: 'resign' }
@@ -28,6 +38,7 @@ export interface HighlandRecord {
   type: 'play' | 'draw' | 'resign' | 'round'
   card?: string
   to?: 'route' | 'discard'
+  mulligan?: boolean
   from?: 'deck' | number
 }
 
@@ -44,10 +55,13 @@ export interface HighlandState {
   routes: [string[][], string[][]] // routes[player][route]
   turn: PlayerIndex
   turnNumber: number
-  phase: 'play' | 'draw'
+  phase: 'play' | 'draw' | 'final' // final: deck is empty, Callie's Custom last plays
   justDiscarded: number | null // route discarded to this turn (can't draw it straight back)
   round: number
   rounds: number // 1 or 3
+  rules?: HighlandRules // missing on games created before rulesets existed = traditional
+  mulligansUsed?: [boolean, boolean] // this round (Callie's Custom)
+  finalPlays?: [number, number] // plays left once the deck is empty (Callie's Custom)
   starter: PlayerIndex // who started this round (alternates)
   totals: [number, number]
   results: HighlandRound[]
@@ -81,9 +95,16 @@ function shuffle<T>(items: T[], rng: Rng): T[] {
   return a
 }
 
+export const rulesOf = (state: HighlandState): HighlandRules => state.rules ?? 'traditional'
+
 function deal(state: HighlandState, rng: Rng): void {
   const deck = shuffle(fullDeck(), rng)
-  state.hands = [deck.splice(0, HAND_SIZE), deck.splice(0, HAND_SIZE)]
+  const size = rulesOf(state) === 'callie' ? CALLIE_HAND_SIZE : HAND_SIZE
+  state.hands = [deck.splice(0, size), deck.splice(0, size)]
+  if (rulesOf(state) === 'callie') {
+    state.mulligansUsed = [false, false]
+    state.finalPlays = [CALLIE_FINAL_PLAYS, CALLIE_FINAL_PLAYS]
+  }
   state.deck = deck
   state.discards = ROUTES.map(() => [])
   state.routes = [ROUTES.map(() => []), ROUTES.map(() => [])]
@@ -92,7 +113,7 @@ function deal(state: HighlandState, rng: Rng): void {
   state.turn = state.starter
 }
 
-export function newHighlandGame(rounds = 3, rng: Rng = Math.random): HighlandState {
+export function newHighlandGame(rounds = 3, rng: Rng = Math.random, rules: HighlandRules = 'traditional'): HighlandState {
   const state: HighlandState = {
     deck: [],
     hands: [[], []],
@@ -104,6 +125,7 @@ export function newHighlandGame(rounds = 3, rng: Rng = Math.random): HighlandSta
     justDiscarded: null,
     round: 1,
     rounds: rounds === 1 ? 1 : 3,
+    rules,
     starter: 0,
     totals: [0, 0],
     results: [],
@@ -172,13 +194,20 @@ export function applyHighlandMove(state: HighlandState, player: PlayerIndex, mov
   if (state.turn !== player) return { ok: false, error: "It's not your turn." }
 
   if (move.type === 'play') {
-    if (state.phase !== 'play') return { ok: false, error: 'Draw a card to finish your turn.' }
+    if (state.phase === 'draw') return { ok: false, error: 'Draw a card to finish your turn.' }
     const hand = next.hands[player]
     const at = hand.indexOf(move.card)
     if (at === -1) return { ok: false, error: "That card isn't in your hand." }
     const r = routeOf(move.card)
+    if (move.mulligan) {
+      if (rulesOf(state) !== 'callie') return { ok: false, error: 'Mulligans are only in Callie’s Custom Ruleset.' }
+      if (next.mulligansUsed?.[player]) return { ok: false, error: 'You already used your mulligan this round.' }
+      if (move.to !== 'route') return { ok: false, error: 'A mulligan puts a card on one of your routes.' }
+    }
     if (move.to === 'route') {
-      if (!canPlayOnRoute(next.routes[player][r], move.card)) {
+      if (move.mulligan) {
+        next.mulligansUsed![player] = true
+      } else if (!canPlayOnRoute(next.routes[player][r], move.card)) {
         return {
           ok: false,
           error: isBacker(move.card)
@@ -193,13 +222,26 @@ export function applyHighlandMove(state: HighlandState, player: PlayerIndex, mov
       next.justDiscarded = r
     }
     hand.splice(at, 1)
+    next.history.push({ player, type: 'play', card: move.card, to: move.to, ...(move.mulligan ? { mulligan: true } : {}) })
+    if (state.phase === 'final') {
+      // Callie's Custom last plays: no drawing; alternate until both have used theirs.
+      next.justDiscarded = null
+      next.finalPlays![player] -= 1
+      const left = next.finalPlays!
+      if (left[other] > 0 && next.hands[other].length > 0) {
+        next.turn = other
+        next.turnNumber += 1
+      } else if (left[player] <= 0 || next.hands[player].length === 0) {
+        endRound(next, rng)
+      }
+      return { ok: true, state: next }
+    }
     next.phase = 'draw'
-    next.history.push({ player, type: 'play', card: move.card, to: move.to })
     return { ok: true, state: next }
   }
 
   // draw
-  if (state.phase !== 'draw') return { ok: false, error: 'Play or discard a card first.' }
+  if (state.phase !== 'draw') return { ok: false, error: state.phase === 'final' ? 'The deck is empty — play a card.' : 'Play or discard a card first.' }
   if (move.from === 'deck') {
     if (next.deck.length === 0) return { ok: false, error: 'The deck is empty.' }
     next.hands[player].push(next.deck.pop()!)
@@ -211,7 +253,11 @@ export function applyHighlandMove(state: HighlandState, player: PlayerIndex, mov
   }
   next.history.push({ player, type: 'draw', from: move.from === 'deck' ? 'deck' : move.route })
   next.justDiscarded = null
-  if (next.deck.length === 0) {
+  if (next.deck.length === 0 && rulesOf(state) === 'callie') {
+    next.phase = 'final'
+    next.turn = other
+    next.turnNumber += 1
+  } else if (next.deck.length === 0) {
     endRound(next, rng)
   } else {
     next.turn = other
