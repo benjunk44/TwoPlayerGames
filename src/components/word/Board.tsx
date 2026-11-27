@@ -19,6 +19,7 @@ interface Props {
   highlight: Set<number>
   hover: number | null
   hidden: number | null // pending square whose tile is currently being dragged
+  picked?: number | null // placed tile that's been tapped (to move it)
   cellSize: number
   theme: WordTheme
   onPressSquare: (index: number) => void
@@ -26,7 +27,7 @@ interface Props {
 }
 
 const Board = forwardRef<View, Props>(function Board(
-  { board, pending, highlight, hover, hidden, cellSize, theme, onPressSquare, pendingDrag },
+  { board, pending, highlight, hover, hidden, picked, cellSize, theme, onPressSquare, pendingDrag },
   ref,
 ) {
   const size = cellSize * BOARD_SIZE
@@ -44,6 +45,7 @@ const Board = forwardRef<View, Props>(function Board(
               isHighlighted={highlight.has(i)}
               isHover={hover === i}
               isDimmed={hidden === i}
+              isPicked={picked === i}
               bonus={BONUS_SQUARES[i]}
               size={cellSize}
               theme={theme}
@@ -64,6 +66,7 @@ interface SquareProps {
   isHighlighted: boolean
   isHover: boolean
   isDimmed: boolean
+  isPicked?: boolean
   bonus: Bonus
   size: number
   theme: WordTheme
@@ -110,6 +113,7 @@ const Square = memo(function Square({
   isHighlighted,
   isHover,
   isDimmed,
+  isPicked,
   bonus,
   size,
   theme,
@@ -121,6 +125,7 @@ const Square = memo(function Square({
     return (
       <DragTile handlers={drag} style={[base, styles.cell, isDimmed && { opacity: 0.25 }]}>
         <TileFace tile={tile} size={size} theme={theme} pending />
+        {(isPicked || isHover) && <View pointerEvents="none" style={[styles.pickedRing, { borderColor: theme.lastMove }]} />}
       </DragTile>
     )
   }
@@ -165,6 +170,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tileLetter: { fontWeight: '800' },
+  pickedRing: { position: 'absolute', top: -1, left: -1, right: -1, bottom: -1, borderWidth: 3, borderRadius: 4 },
   tilePoints: { position: 'absolute', right: 1, bottom: 0, fontWeight: '600' },
 })
 

@@ -124,7 +124,8 @@ const GUIDES: Record<GameKind, () => ReactNode> = {
       <Li>Using all 7 tiles in one turn earns 50 bonus points.</Li>
       <Li>Instead of playing, you can swap tiles (if 7+ remain in the bag) or pass.</Li>
       <Li>The game ends when someone uses their last tile with the bag empty, or after 6 scoreless turns in a row. Leftover tiles count against you.</Li>
-      <Li>Drag tiles to the board, double-tap or pinch to zoom, and pick a color theme with 🎨.</Li>
+      <Li>Drag tiles to the board (or tap a tile, then a square). Double-tap or pinch to zoom, and pick a color theme with 🎨.</Li>
+      <Li>Rearrange before you play: drag a placed tile to a new square or onto another placed tile to swap them — or tap it to pick it up, then tap where it should go. Tap it twice to put it back on your rack.</Li>
     </>
   ),
   checkers: () => (

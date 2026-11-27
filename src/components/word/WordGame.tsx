@@ -67,6 +67,7 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
   const [order, setOrder] = useState<number[]>(() => rack.map((_, i) => i))
   const [pending, setPending] = useState<Pending[]>([])
   const [selected, setSelected] = useState<number | null>(null)
+  const [picked, setPicked] = useState<number | null>(null) // board square of a placed tile that's been tapped
   const [swapMode, setSwapMode] = useState(false)
   const [swapSel, setSwapSel] = useState<Set<number>>(new Set())
   const [blankAt, setBlankAt] = useState<{ slot: number; index: number; replacing?: number } | null>(null)
@@ -132,8 +133,24 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
   }
 
   function movePending(from: number, to: number) {
+    if (from === to) return
+    if (pending.some((p) => p.index === to)) {
+      // Dropped on another placed tile: swap the two.
+      setPending((prev) => prev.map((p) => (p.index === from ? { ...p, index: to } : p.index === to ? { ...p, index: from } : p)))
+      return
+    }
     if (!isFree(to)) return
     setPending((prev) => prev.map((p) => (p.index === from ? { ...p, index: to } : p)))
+  }
+
+  /** Put rack tile `slot` on a square that holds a placed tile, sending that tile back to the rack. */
+  function replacePending(index: number, slot: number) {
+    const letter = rack[slot]
+    if (letter === BLANK) {
+      setBlankAt({ slot, index, replacing: index })
+      return
+    }
+    setPending((prev) => [...prev.filter((p) => p.index !== index), { slot, index, letter, blank: false }])
   }
 
   function returnPending(index: number) {
@@ -164,6 +181,12 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
       setSwapSel(next)
       return
     }
+    if (picked !== null) {
+      // A placed tile is picked up: swap it with this rack tile.
+      replacePending(picked, slot)
+      setPicked(null)
+      return
+    }
     setSelected(selected === slot ? null : slot)
   }
 
@@ -171,8 +194,21 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
     if (!myTurn || swapMode) return
     setConfirm(null)
     setError(null)
-    if (pending.some((p) => p.index === index)) {
-      returnPending(index)
+    const placedHere = pending.some((p) => p.index === index)
+
+    if (picked !== null) {
+      if (index === picked) returnPending(index) // tapped it again: back to the rack
+      else movePending(picked, index) // move to an empty square, or swap with another placed tile
+      setPicked(null)
+      return
+    }
+    if (placedHere) {
+      if (selected !== null) {
+        replacePending(index, selected)
+        setSelected(null)
+      } else {
+        setPicked(index)
+      }
       return
     }
     if (selected !== null) {
@@ -225,13 +261,15 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
     if (!root) return
     ghost.setValue({ x: x - root.x - GHOST / 2, y: y - root.y - GHOST / 2 - LIFT })
     const idx = boardIndexAt(x, y - LIFT)
-    const next = idx !== null && myTurn && isFree(idx) ? idx : null
+    const swapTarget = drag?.from === 'board' && idx !== null && idx !== drag.index && pending.some((p) => p.index === idx)
+    const next = idx !== null && myTurn && (isFree(idx) || swapTarget) ? idx : null
     setHover((h) => (h === next ? h : next))
   }
 
   function startDrag(source: DragSource, x: number, y: number) {
     setDrag(source)
     setSelected(null)
+    setPicked(null)
     setConfirm(null)
     setError(null)
     Promise.all([
@@ -305,7 +343,10 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
 
   function chooseBlankLetter(letter: string) {
     if (!blankAt) return
-    setPending((prev) => [...prev, { slot: blankAt.slot, index: blankAt.index, letter, blank: true }])
+    setPending((prev) => [
+      ...prev.filter((p) => p.index !== blankAt.replacing),
+      { slot: blankAt.slot, index: blankAt.index, letter, blank: true },
+    ])
     setBlankAt(null)
     setSelected(null)
   }
@@ -381,6 +422,7 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
       highlight={highlight}
       hover={hover}
       hidden={drag?.from === 'board' ? drag.index : null}
+      picked={picked}
       cellSize={cellSize}
       theme={theme}
       onPressSquare={pressSquare}
@@ -392,6 +434,8 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
   if (state.status === 'finished') message = <Text style={styles.finished}>{finishedText(state, names)}</Text>
   else if (error) message = <Text style={styles.error}>{error}</Text>
   else if (swapMode) message = <Text style={styles.hint}>Tap tiles to swap, then Swap.</Text>
+  else if (picked !== null)
+    message = <Text style={styles.hint}>Tap a square to move it, another tile to swap, or the same tile to take it back.</Text>
   else if (preview?.ok)
     message = (
       <Text style={styles.previewOk}>
@@ -488,6 +532,7 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
             onPress={() => {
               if (pending.length) {
                 setPending([])
+                setPicked(null)
                 setSelected(null)
                 setError(null)
               } else shuffle()
