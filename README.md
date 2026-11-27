@@ -1,7 +1,8 @@
 # Two Player Games
 
 A phone app for playing two-player games against each other: **Tile Words** (a
-crossword-style tile game), **Checkers**, **Four in a Row**, **Sea Battle**, and **Go**.
+crossword-style tile game), **Checkers**, **Four in a Row**, **Sea Battle**, **Go**,
+**Rummy 500**, and **Highland Exploration** (an expedition card game).
 Each game has a "How to play" guide. Open the app, pick a game, then:
 
 - **Online:** each player signs in on their own phone; moves sync live through Firebase,

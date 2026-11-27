@@ -6,6 +6,8 @@ import CheckersGame from '../../src/components/checkers/CheckersGame'
 import FourGame from '../../src/components/four/FourGame'
 import BattleGame from '../../src/components/battle/BattleGame'
 import GoGame from '../../src/components/go/GoGame'
+import RummyGame from '../../src/components/rummy/RummyGame'
+import HighlandGame from '../../src/components/highland/HighlandGame'
 import { GAMES, type AnyMove, type PlayerIndex } from '../../src/games'
 import { useAuth } from '../../src/lib/AuthContext'
 import { createOnlineRematch, submitOnlineMove, type Game } from '../../src/lib/games'
@@ -77,6 +79,10 @@ export default function GameScreen() {
             return <BattleGame key={key} {...props} />
           case 'go':
             return <GoGame key={key} {...props} />
+          case 'rummy':
+            return <RummyGame key={key} {...props} />
+          case 'highland':
+            return <HighlandGame key={key} {...props} />
           default:
             return <WordGame key={key} {...props} />
         }

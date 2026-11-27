@@ -19,6 +19,7 @@ export default function NewGame() {
   const [p1, setP1] = useState('')
   const [p2, setP2] = useState('')
   const [goSize, setGoSize] = useState<number>(9)
+  const [rounds, setRounds] = useState<number>(3)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -26,7 +27,7 @@ export default function NewGame() {
     setBusy(true)
     setError(null)
     try {
-      const options = kind === 'go' ? { size: goSize } : undefined
+      const options = kind === 'go' ? { size: goSize } : kind === 'highland' ? { rounds } : undefined
       const id = online
         ? await createOnlineGame(user!, kind, options)
         : await createLocalGame([p1.trim() || 'Player 1', p2.trim() || 'Player 2'], kind, options)
@@ -62,6 +63,19 @@ export default function NewGame() {
                 <Text style={[styles.sizeSub, goSize === n && { color: '#fff' }]}>
                   {n === 9 ? 'Beginner · quick' : n === 13 ? 'Medium' : 'Full size'}
                 </Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      )}
+      {kind === 'highland' && (
+        <View style={{ gap: 8 }}>
+          <Text style={styles.label}>Game length</Text>
+          <View style={styles.sizes}>
+            {[3, 1].map((n) => (
+              <Pressable key={n} onPress={() => setRounds(n)} style={[styles.size, rounds === n && styles.sizeOn]}>
+                <Text style={[styles.sizeText, rounds === n && { color: '#fff' }]}>{n === 3 ? '3 rounds' : '1 round'}</Text>
+                <Text style={[styles.sizeSub, rounds === n && { color: '#fff' }]}>{n === 3 ? 'Full game · scores add up' : 'Quick game'}</Text>
               </Pressable>
             ))}
           </View>

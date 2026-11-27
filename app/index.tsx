@@ -104,6 +104,22 @@ function GameArt({ kind }: { kind: GameKind }) {
       </View>
     )
   }
+  if (kind === 'rummy') {
+    return (
+      <View style={[styles.art, { backgroundColor: '#1F6B4A' }]}>
+        <View style={styles.miniCard}>
+          <Text style={{ color: '#C62828', fontWeight: '900', fontSize: 15 }}>A♥</Text>
+        </View>
+      </View>
+    )
+  }
+  if (kind === 'highland') {
+    return (
+      <View style={[styles.art, { backgroundColor: '#4A5D6E' }]}>
+        <Text style={{ fontSize: 32 }}>🏔️</Text>
+      </View>
+    )
+  }
   if (kind === 'battle') {
     return (
       <View style={[styles.art, { backgroundColor: '#1B6A8A' }]}>
@@ -145,6 +161,7 @@ const styles = StyleSheet.create({
   tile: { width: 40, height: 40, borderRadius: 6, backgroundColor: colors.tile, borderBottomWidth: 4, borderColor: colors.tileBorder, alignItems: 'center', justifyContent: 'center' },
   tileLetter: { fontSize: 22, fontWeight: '800', color: colors.tileText },
   checker: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#C0392B', borderBottomWidth: 4, borderColor: '#7E2419', alignItems: 'center', justifyContent: 'center' },
+  miniCard: { width: 34, height: 46, borderRadius: 5, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-8deg' }] },
   discGrid: { width: 44, flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   disc: { width: 20, height: 20, borderRadius: 10 },
   checkerRing: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: '#E57A6E' },

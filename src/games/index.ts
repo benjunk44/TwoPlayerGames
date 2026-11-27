@@ -5,15 +5,25 @@ import { applyCheckersMove, newCheckersGame, pieceCounts, type CheckersMove, typ
 import { applyFourMove, newFourGame, type FourMove, type FourState } from './four/engine'
 import { applyBattleMove, newBattleGame, shipsLeft, type BattleMove, type BattleState } from './battle/engine'
 import { applyGoMove, newGoGame, type GoMove, type GoState } from './go/engine'
+import { applyRummyMove, newRummyGame, setFirstPlayer as rummyFirst, type RummyMove, type RummyState } from './rummy/engine'
+import {
+  applyHighlandMove,
+  newHighlandGame,
+  setFirstPlayer as highlandFirst,
+  type HighlandMove,
+  type HighlandState,
+} from './highland/engine'
 
 export type PlayerIndex = 0 | 1
-export type GameKind = 'word' | 'checkers' | 'four' | 'battle' | 'go'
-export type AnyState = WordGameState | CheckersState | FourState | BattleState | GoState
-export type AnyMove = WordMove | CheckersMove | FourMove | BattleMove | GoMove
+export type GameKind = 'word' | 'checkers' | 'four' | 'battle' | 'go' | 'rummy' | 'highland'
+export type AnyState = WordGameState | CheckersState | FourState | BattleState | GoState | RummyState | HighlandState
+export type AnyMove = WordMove | CheckersMove | FourMove | BattleMove | GoMove | RummyMove | HighlandMove
 
 export interface GameOptions {
   /** Go board size (9, 13, or 19). */
   size?: number
+  /** Highland Exploration: 1 (quick) or 3 rounds. */
+  rounds?: number
 }
 
 export interface GameInfo {
@@ -85,9 +95,31 @@ export const GAMES: Record<GameKind, GameInfo> = {
       return `${g.size}×${g.size} · ${moves} stones played${g.phase === 'scoring' ? ' · scoring' : ''}`
     },
   },
+  rummy: {
+    kind: 'rummy',
+    name: 'Rummy 500',
+    tagline: 'Meld sets and runs — first to 500 points wins.',
+    newState: () => newRummyGame(),
+    apply: (s, p, m) => applyRummyMove(s as RummyState, p, m as RummyMove),
+    detail: (s, me, local) => {
+      const r = s as RummyState
+      return `Round ${r.round} · ` + versus(r.totals[0], r.totals[1], me, local, 'points')
+    },
+  },
+  highland: {
+    kind: 'highland',
+    name: 'Highland Exploration',
+    tagline: 'Fund expeditions across the Highlands — but every route costs you.',
+    newState: (options) => newHighlandGame(options?.rounds ?? 3),
+    apply: (s, p, m) => applyHighlandMove(s as HighlandState, p, m as HighlandMove),
+    detail: (s, me, local) => {
+      const h = s as HighlandState
+      return `Round ${h.round} of ${h.rounds} · ` + versus(h.totals[0], h.totals[1], me, local, 'points')
+    },
+  },
 }
 
-export const GAME_KINDS: GameKind[] = ['word', 'checkers', 'four', 'battle', 'go']
+export const GAME_KINDS: GameKind[] = ['word', 'checkers', 'four', 'battle', 'go', 'rummy', 'highland']
 
 export function isGameKind(value: string | undefined): value is GameKind {
   return value !== undefined && value in GAMES
@@ -98,5 +130,7 @@ export function startingState(kind: GameKind, options?: GameOptions): AnyState {
   const state = GAMES[kind].newState(options)
   state.turn = Math.random() < 0.5 ? 0 : 1
   if (kind === 'go') (state as GoState).black = state.turn
+  if (kind === 'rummy') rummyFirst(state as RummyState, state.turn)
+  if (kind === 'highland') highlandFirst(state as HighlandState, state.turn)
   return state
 }

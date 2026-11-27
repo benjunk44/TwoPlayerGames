@@ -56,7 +56,9 @@ function makeInviteCode(): string {
 
 /** Rematches keep the same settings (e.g. Go board size). */
 function optionsOf(game: Game): GameOptions {
-  return game.kind === 'go' ? { size: (game.state as { size: number }).size } : {}
+  if (game.kind === 'go') return { size: (game.state as { size: number }).size }
+  if (game.kind === 'highland') return { rounds: (game.state as { rounds: number }).rounds }
+  return {}
 }
 
 function fromDoc(id: string, data: DocumentData): Game {

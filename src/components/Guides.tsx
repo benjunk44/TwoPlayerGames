@@ -145,6 +145,49 @@ const GUIDES: Record<GameKind, () => ReactNode> = {
       <Li>Tip: the center column gives the most ways to make four. Watch for your opponent setting up two threats at once.</Li>
     </>
   ),
+  rummy: () => (
+    <>
+      <P>Score points by laying down sets and runs. The first player to <B>500</B> points wins the match.</P>
+      <H>The cards</H>
+      <Li>52 cards plus 2 wild jokers. Each player gets 13 cards; one card starts the discard pile.</Li>
+      <Li><B>Sets:</B> 3 or 4 cards of the same rank (7♠ 7♥ 7♦). <B>Runs:</B> 3+ cards in a row in one suit (5♥ 6♥ 7♥).</Li>
+      <Li>Aces can be low (A-2-3) or high (Q-K-A), but not both (no K-A-2). Jokers stand in for any card.</Li>
+      <H>Your turn</H>
+      <Li><B>Draw:</B> tap the stock, or tap a card in the discard pile. Taking a card from deeper in the pile takes every card above it too — and you must meld that deepest card this turn.</Li>
+      <Li><B>Meld:</B> select 3+ cards and tap Meld. <B>Lay off:</B> tap any meld on the table (yours or theirs), select cards that extend it, and tap Lay off.</Li>
+      <Li><B>Discard:</B> select one card and tap Discard to end your turn.</Li>
+      <H>Ending a round</H>
+      <Li>A round ends when someone discards their last card (you must keep one card to discard — you can't meld your whole hand), or when the stock runs out.</Li>
+      <Li>You score the cards you melded or laid off, <B>minus</B> the cards still in your hand. Rounds can score negative.</Li>
+      <Li>Card values: Ace 15 (only 5 when used low in A-2-3), K/Q/J/10 = 10, 2–9 face value, Joker 15.</Li>
+      <H>Tips</H>
+      <Li>Lay down melds early — points left in your hand count against you if your opponent goes out.</Li>
+      <Li>Watch the discard pile: grabbing a deep card can pull in a whole run of useful cards.</Li>
+    </>
+  ),
+  highland: () => (
+    <>
+      <P>
+        Lead expeditions across five Highland routes — 🌊 Lochs, 🌲 Glens, 🌸 Moors, 🏔️ Peaks and 🏰 Ruins. Every route you start costs
+        20 points, so only commit where you can make it pay. Scores add up over 3 rounds (or 1 for a quick game).
+      </P>
+      <H>The cards</H>
+      <Li>60 cards: each route has numbers 2–10 and three 🤝 Backers. Each player holds 8 cards.</Li>
+      <H>Your turn — play one card, then draw one</H>
+      <Li><B>Play</B> a card onto your own route of that color, or <B>discard</B> it onto that route's discard pile in the middle.</Li>
+      <Li>On a route, numbers must go <B>up</B> — gaps are fine (2, 5, 9), but you can never play lower than your highest card there.</Li>
+      <Li>🤝 Backers must be played on a route <B>before</B> any numbers.</Li>
+      <Li><B>Draw</B> from the deck or take the top card of any discard pile — but not the one you just discarded.</Li>
+      <H>Scoring each route</H>
+      <Li>Routes you never started score 0.</Li>
+      <Li>Add up the numbers, then <B>subtract 20</B>.</Li>
+      <Li>Multiply by 2, 3 or 4 for 1, 2 or 3 Backers — this multiplies losses too!</Li>
+      <Li>+20 bonus for a route with 8 or more cards.</Li>
+      <P>Example: 🤝 + 3, 5, 7, 9 → 24 − 20 = 4 → ×2 = 8 points. Your live route scores are shown under each column.</P>
+      <H>End of a round</H>
+      <Li>The round ends the moment the last deck card is drawn. Keep an eye on the deck count — sometimes drawing from discards stalls the round so you can finish a route.</Li>
+    </>
+  ),
   battle: () => (
     <>
       <P>Hide your fleet, then find and sink every one of your opponent's ships first.</P>
