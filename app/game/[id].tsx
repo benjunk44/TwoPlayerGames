@@ -3,6 +3,9 @@ import { router, useLocalSearchParams } from 'expo-router'
 import Screen, { Button } from '../../src/components/Screen'
 import WordGame from '../../src/components/word/WordGame'
 import CheckersGame from '../../src/components/checkers/CheckersGame'
+import FourGame from '../../src/components/four/FourGame'
+import BattleGame from '../../src/components/battle/BattleGame'
+import GoGame from '../../src/components/go/GoGame'
 import { GAMES, type AnyMove, type PlayerIndex } from '../../src/games'
 import { useAuth } from '../../src/lib/AuthContext'
 import { createOnlineRematch, submitOnlineMove, type Game } from '../../src/lib/games'
@@ -57,16 +60,27 @@ export default function GameScreen() {
   return (
     <Screen
       back
-      scroll={false}
+      scroll={game.kind === 'battle' || game.kind === 'go'}
       background={game.kind === 'word' ? theme.background : undefined}
       tint={game.kind === 'word' ? theme.accent : undefined}
     >
       {/* Remount on every move so per-turn UI state (placed tiles, selection) resets cleanly. */}
-      {game.kind === 'checkers' ? (
-        <CheckersGame key={`${game.id}:${game.version}`} game={game} me={seat} onMove={onMove} onRematch={onRematch} />
-      ) : (
-        <WordGame key={`${game.id}:${game.version}`} game={game} me={seat} onMove={onMove} onRematch={onRematch} />
-      )}
+      {(() => {
+        const key = `${game.id}:${game.version}`
+        const props = { game, me: seat, onMove, onRematch }
+        switch (game.kind) {
+          case 'checkers':
+            return <CheckersGame key={key} {...props} />
+          case 'four':
+            return <FourGame key={key} {...props} />
+          case 'battle':
+            return <BattleGame key={key} {...props} />
+          case 'go':
+            return <GoGame key={key} {...props} />
+          default:
+            return <WordGame key={key} {...props} />
+        }
+      })()}
     </Screen>
   )
 }

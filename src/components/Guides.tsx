@@ -1,0 +1,172 @@
+import type { ReactNode } from 'react'
+import { StyleSheet, Text, View } from 'react-native'
+import type { GameKind } from '../games'
+import type { Color } from '../games/go/engine'
+import { colors } from '../lib/theme'
+import GoBoard, { type PointMark } from './go/GoBoard'
+
+const H = ({ children }: { children: ReactNode }) => <Text style={styles.h}>{children}</Text>
+const P = ({ children }: { children: ReactNode }) => <Text style={styles.p}>{children}</Text>
+const B = ({ children }: { children: ReactNode }) => <Text style={styles.b}>{children}</Text>
+const Li = ({ children }: { children: ReactNode }) => (
+  <View style={styles.li}>
+    <Text style={styles.p}>•</Text>
+    <Text style={[styles.p, { flex: 1 }]}>{children}</Text>
+  </View>
+)
+
+/** A small Go diagram from a picture like ["..b..", ".bwb.", ...]; '+' marks a highlighted empty point. */
+function Diagram({ rows, caption, highlight = 0 }: { rows: string[]; caption: string; highlight?: Color }) {
+  const size = rows.length
+  const board: (Color | null)[] = []
+  const marks: PointMark[] = []
+  rows.join('').split('').forEach((ch, i) => {
+    board.push(ch === 'b' ? 0 : ch === 'w' ? 1 : null)
+    marks[i] = ch === '+' ? { territory: highlight } : ch === 'B' ? { ghost: 0 } : ch === 'x' ? { territory: 1 } : {}
+  })
+  return (
+    <View style={styles.diagram}>
+      <GoBoard size={size} board={board} width={size * 30} marks={(i) => marks[i]} />
+      <Text style={styles.caption}>{caption}</Text>
+    </View>
+  )
+}
+
+function GoGuide() {
+  return (
+    <>
+      <P>
+        Go is over 2,500 years old and has very few rules — the depth comes from how they combine. One player has black
+        stones, the other white. <B>The goal is to surround more of the board than your opponent.</B>
+      </P>
+
+      <H>1. Taking turns</H>
+      <Li>Black goes first (in this app, whoever wins the coin flip plays Black).</Li>
+      <Li>On your turn, place one stone on any empty intersection — where the lines cross, not inside the squares.</Li>
+      <Li>Stones never move once placed. They only leave the board if they're captured.</Li>
+      <Li>Instead of playing, you may pass.</Li>
+
+      <H>2. Liberties</H>
+      <P>
+        The empty points directly next to a stone (up, down, left, right — not diagonal) are its <B>liberties</B>. Stones
+        of the same color that touch along the lines form a <B>group</B> and share their liberties.
+      </P>
+      <Diagram rows={['.....', '..+..', '.+b+.', '..+..', '.....']} caption="This black stone has 4 liberties (marked)." />
+
+      <H>3. Capturing</H>
+      <P>
+        When you take away a group's last liberty, it's <B>captured</B>: those stones are removed and count as your
+        prisoners.
+      </P>
+      <Diagram
+        rows={['.....', '..b..', '.bwb.', '..B..', '.....']}
+        caption="White has one liberty left. Black playing the faded stone captures it."
+      />
+
+      <H>4. Two rules about where you can't play</H>
+      <Li>
+        <B>No suicide:</B> you can't place a stone where your own group would have no liberties — unless that move
+        captures something, which frees up space.
+      </Li>
+      <Li>
+        <B>Ko:</B> you can't make a move that puts the board back exactly how it was before your opponent's last move.
+        This stops the two of you capturing a single stone back and forth forever. If you're blocked by ko, play
+        somewhere else first; next turn you may retake.
+      </Li>
+
+      <H>5. Territory and life</H>
+      <P>
+        Empty points that are completely surrounded by only your stones are your <B>territory</B>. A group that can't be
+        captured — usually because it has two separate empty "eyes" inside it — is <B>alive</B>. A group that's trapped
+        and will inevitably be captured is <B>dead</B>, even if it's still on the board.
+      </P>
+      <Diagram
+        rows={['++b....', '++b....', '++b....', 'bbb....', '.......', '.......', '.......']}
+        caption="Black's wall surrounds the 6 marked points in the corner — that's Black's territory."
+      />
+
+      <H>6. Ending the game</H>
+      <Li>When neither player can gain anything more, you both pass in a row. The game then moves to scoring.</Li>
+      <Li>
+        The player to move taps any groups that are dead (they'll fade), checks the score preview, and taps{' '}
+        <B>Propose score</B>.
+      </Li>
+      <Li>
+        The other player taps <B>Accept score</B> to end the game — or <B>Resume play</B> if they disagree, and you play
+        on to settle it on the board.
+      </Li>
+
+      <H>7. Scoring</H>
+      <P>
+        This app uses <B>area scoring</B>: your score is your stones on the board plus the empty points you surround.
+        Dead stones are removed first. White gets <B>6.5 bonus points (komi)</B> to make up for Black moving first — the
+        half point means there are no ties. The little squares on empty points during scoring show who owns them.
+      </P>
+
+      <H>Tips for your first games</H>
+      <Li>Start on 9×9. Games take 10–20 minutes and teach you the shapes quickly.</Li>
+      <Li>Corners are easiest to claim, then edges, then the center.</Li>
+      <Li>Keep your stones connected; separated groups are easier to capture.</Li>
+      <Li>Watch for groups with only one liberty left (in "atari") — yours and theirs.</Li>
+      <Li>Try to give your groups two eyes so they can't be captured.</Li>
+    </>
+  )
+}
+
+const GUIDES: Record<GameKind, () => ReactNode> = {
+  go: GoGuide,
+  word: () => (
+    <>
+      <P>Build words crossword-style using your 7 letter tiles. Highest score wins.</P>
+      <Li>The first word must cover the center ★. Every later word must connect to tiles on the board.</Li>
+      <Li>Place tiles in one row or column. Every word formed — including crossings — must be a real word; the preview checks as you go.</Li>
+      <Li>2L / 3L double or triple a letter; 2W / 3W double or triple the word, only on the turn they're covered.</Li>
+      <Li>Using all 7 tiles in one turn earns 50 bonus points.</Li>
+      <Li>Instead of playing, you can swap tiles (if 7+ remain in the bag) or pass.</Li>
+      <Li>The game ends when someone uses their last tile with the bag empty, or after 6 scoreless turns in a row. Leftover tiles count against you.</Li>
+      <Li>Drag tiles to the board, double-tap or pinch to zoom, and pick a color theme with 🎨.</Li>
+    </>
+  ),
+  checkers: () => (
+    <>
+      <P>Capture all of your opponent's pieces — or leave them with no legal move.</P>
+      <Li>Pieces move one square diagonally forward onto an empty dark square.</Li>
+      <Li>Jump over an opponent's piece into the empty square beyond to capture it. Jumps are mandatory, and you must keep jumping while you can.</Li>
+      <Li>Reach the far row to become a king (♛). Kings move and jump diagonally both ways.</Li>
+      <Li>40 moves each with no capture and no ordinary piece moving is a draw.</Li>
+    </>
+  ),
+  four: () => (
+    <>
+      <P>Be the first to line up four of your discs.</P>
+      <Li>Tap a column to drop a disc; it falls to the lowest empty space.</Li>
+      <Li>Four in a row horizontally, vertically, or diagonally wins.</Li>
+      <Li>If the board fills up with no four in a row, it's a draw.</Li>
+      <Li>Tip: the center column gives the most ways to make four. Watch for your opponent setting up two threats at once.</Li>
+    </>
+  ),
+  battle: () => (
+    <>
+      <P>Hide your fleet, then find and sink every one of your opponent's ships first.</P>
+      <Li>Each player secretly places 5 ships on a 10×10 grid: Carrier (5), Battleship (4), Cruiser (3), Submarine (3), Destroyer (2). Ships can't overlap or bend.</Li>
+      <Li>Tap a ship to pick it up, tap a square to move it, Rotate to turn it, or Shuffle for a random layout.</Li>
+      <Li>Take turns firing one shot. ✕ is a hit, a white dot is a miss. You'll be told when you sink a ship.</Li>
+      <Li>Sink the whole fleet to win.</Li>
+      <Li>Tip: once you hit something, try the squares next to it to find which way the ship runs.</Li>
+    </>
+  ),
+}
+
+export default function Guide({ kind }: { kind: GameKind }) {
+  const Content = GUIDES[kind]
+  return <View style={{ gap: 10 }}>{Content()}</View>
+}
+
+const styles = StyleSheet.create({
+  h: { fontSize: 18, fontWeight: '800', color: colors.text, marginTop: 10 },
+  p: { fontSize: 15, lineHeight: 22, color: colors.text },
+  b: { fontWeight: '800' },
+  li: { flexDirection: 'row', gap: 8, paddingRight: 8 },
+  diagram: { alignItems: 'center', gap: 6, marginVertical: 4 },
+  caption: { fontSize: 13, color: colors.textMuted, textAlign: 'center', maxWidth: 280 },
+})

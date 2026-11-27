@@ -35,11 +35,9 @@ function GameRow({ game, uid, showGameName }: { game: Game; uid?: string; showGa
   const me = game.mode === 'online' ? (Math.max(0, game.playerUids.indexOf(uid ?? '')) as 0 | 1) : 0
   const them = me === 0 ? 1 : 0
   const title = game.mode === 'local' ? `${game.playerNames[0]} vs ${game.playerNames[1]}` : `vs ${game.playerNames[them] ?? '…'}`
-  const [mine, theirs] = info.score(game.state, me)
   let detail: string
   if (game.status === 'waiting') detail = `Invite code ${game.inviteCode}`
-  else if (game.mode === 'local') detail = `${mine}–${theirs} ${info.scoreLabel} · on this phone`
-  else detail = `You ${mine} – ${theirs} them (${info.scoreLabel})`
+  else detail = info.detail(game.state, me, game.mode === 'local') + (game.mode === 'local' ? ' · on this phone' : '')
 
   return (
     <Pressable style={styles.row} onPress={() => router.push(`/game/${game.id}`)}>

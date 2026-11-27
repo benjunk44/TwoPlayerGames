@@ -1,7 +1,8 @@
 # Two Player Games
 
 A phone app for playing two-player games against each other: **Tile Words** (a
-crossword-style tile game) and **Checkers**. Open the app, pick a game, then:
+crossword-style tile game), **Checkers**, **Four in a Row**, **Sea Battle**, and **Go**.
+Each game has a "How to play" guide. Open the app, pick a game, then:
 
 - **Online:** each player signs in on their own phone; moves sync live through Firebase,
   and you get a **"your turn" notification** when the other player moves.
@@ -52,6 +53,23 @@ The app is now live at `https://<your-project-id>.web.app`. After later code cha
 - **Android:** open the link in Chrome → ⋮ menu → **Install app** / **Add to Home screen**.
 
 Then each of you creates an account.
+
+### 4. Automatic deploys (one time)
+
+Every push to `main` (or the current development branch) is tested, built, and published by
+GitHub Actions (`.github/workflows/deploy.yml`). It needs permission to publish to Firebase:
+
+```powershell
+del .firebaserc                         # now part of the repo; remove your local copy first
+git pull
+npx firebase-tools init hosting:github
+```
+
+Answer the prompts: repository `benjunk44/twoplayergames`; **No** to "run a build script";
+**No** to "deploy when a PR is merged". This stores a `FIREBASE_SERVICE_ACCOUNT_TWOPLAYERGAMES_FAF29`
+secret in the GitHub repo. It may also create files in `.github/workflows/` other than
+`deploy.yml` — delete those. Database rule changes (`firestore.rules`) still need
+`npx firebase-tools deploy --only firestore` from your computer.
 
 ## Development
 

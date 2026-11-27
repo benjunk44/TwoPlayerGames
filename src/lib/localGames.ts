@@ -1,7 +1,8 @@
 // Pass-and-play games, kept on this device with AsyncStorage.
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { GAMES, type AnyMove } from '../games'
-import { newLocalGame, type Game, type GameKind } from './games'
+import type { GameOptions } from '../games'
+import { newLocalGame, optionsOf, type Game, type GameKind } from './games'
 
 const KEY = 'twoplayergames.localGames.v1'
 
@@ -41,9 +42,9 @@ export async function getLocalGame(id: string): Promise<Game | null> {
   return (await load())[id] ?? null
 }
 
-export async function createLocalGame(names: [string, string], kind: GameKind): Promise<string> {
+export async function createLocalGame(names: [string, string], kind: GameKind, options?: GameOptions): Promise<string> {
   const games = await load()
-  const game = newLocalGame(names, kind)
+  const game = newLocalGame(names, kind, options)
   games[game.id] = game
   await save()
   return game.id
@@ -72,7 +73,7 @@ export async function createLocalRematch(id: string): Promise<string> {
   const game = games[id]
   if (!game) throw new Error('Game not found.')
   if (game.rematchId && games[game.rematchId]) return game.rematchId
-  const next = newLocalGame([game.playerNames[0], game.playerNames[1] ?? 'Player 2'], game.kind)
+  const next = newLocalGame([game.playerNames[0], game.playerNames[1] ?? 'Player 2'], game.kind, optionsOf(game))
   games[next.id] = next
   games[id] = { ...game, rematchId: next.id }
   await save()

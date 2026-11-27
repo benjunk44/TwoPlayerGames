@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar'
 import Board, { TileFace } from './Board'
 import Rack, { RACK_GAP, RACK_TILE, type RackSlot } from './Rack'
 import type { DragHandlers } from './DragTile'
+import { useBoardZoom } from './useBoardZoom'
 import {
   evaluatePlay,
   type BoardTile,
@@ -72,7 +73,6 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
   const [confirm, setConfirm] = useState<'pass' | 'resign' | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [zoom, setZoom] = useState(false)
   const [themeOpen, setThemeOpen] = useState(false)
   const [revealed, setRevealed] = useState(!isLocal || state.status !== 'active')
 
@@ -83,12 +83,19 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
   const rootRef = useRef<View>(null)
   const boardRef = useRef<View>(null)
   const rackRef = useRef<View>(null)
-  const rects = useRef<{ root: Rect | null; board: Rect | null; rack: Rect | null }>({ root: null, board: null, rack: null })
+  const rects = useRef<{ root: Rect | null; board: Rect | null; rack: Rect | null; viewport: Rect | null }>({
+    root: null,
+    board: null,
+    rack: null,
+    viewport: null,
+  })
+  const lastTap = useRef<{ index: number; at: number } | null>(null)
 
   const { width } = useWindowDimensions()
   const boardWidth = Math.min(width, 560) - 16
   const baseCell = Math.floor((boardWidth - 4) / BOARD_SIZE)
-  const cellSize = zoom ? Math.round(baseCell * 1.9) : baseCell
+  const zoom = useBoardZoom(baseCell)
+  const cellSize = zoom.cellSize
 
   const usedSlots = new Set(pending.map((p) => p.slot))
   const rackTiles: RackSlot[] = order
@@ -168,14 +175,37 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
       returnPending(index)
       return
     }
-    if (selected !== null) placeFromRack(selected, index)
+    if (selected !== null) {
+      placeFromRack(selected, index)
+      return
+    }
+    checkDoubleTap(index)
+  }
+
+  /** Double-tapping the board zooms in on that spot (or back out). */
+  function checkDoubleTap(index: number) {
+    const now = Date.now()
+    const last = lastTap.current
+    const near =
+      last &&
+      Math.abs((last.index % BOARD_SIZE) - (index % BOARD_SIZE)) <= 1 &&
+      Math.abs(Math.floor(last.index / BOARD_SIZE) - Math.floor(index / BOARD_SIZE)) <= 1
+    if (last && near && now - last.at < 350) {
+      lastTap.current = null
+      zoom.toggleAt(index)
+    } else {
+      lastTap.current = { index, at: now }
+    }
   }
 
   // ----- dragging -----
 
   function boardIndexAt(x: number, y: number): number | null {
     const b = rects.current.board
+    const v = rects.current.viewport
     if (!b) return null
+    // Only squares currently visible in the (possibly zoomed) board window count.
+    if (v && (x < v.x || y < v.y || x > v.x + v.width || y > v.y + v.height)) return null
     const cell = b.width / BOARD_SIZE
     const col = Math.floor((x - b.x) / cell)
     const row = Math.floor((y - b.y) / cell)
@@ -204,12 +234,15 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
     setSelected(null)
     setConfirm(null)
     setError(null)
-    Promise.all([measure(rootRef.current), measure(boardRef.current), measure(rackRef.current)]).then(
-      ([root, board, rackRect]) => {
-        rects.current = { root, board, rack: rackRect }
-        moveGhost(x, y)
-      },
-    )
+    Promise.all([
+      measure(rootRef.current),
+      measure(boardRef.current),
+      measure(rackRef.current),
+      measure(zoom.viewportRef.current),
+    ]).then(([root, board, rackRect, viewport]) => {
+      rects.current = { root, board, rack: rackRect, viewport }
+      moveGhost(x, y)
+    })
   }
 
   function endDrag(x: number, y: number) {
@@ -393,16 +426,30 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
       </View>
 
       {/* Board */}
-      <View style={styles.boardArea}>
-        {zoom ? (
-          <ScrollView style={{ maxHeight: baseCell * BOARD_SIZE + 4 }} scrollEnabled={!drag}>
-            <ScrollView horizontal scrollEnabled={!drag}>
-              {boardView}
-            </ScrollView>
+      <View
+        ref={zoom.viewportRef}
+        collapsable={false}
+        style={[styles.boardArea, { width: zoom.viewportSize, height: zoom.viewportSize }]}
+        {...zoom.touchHandlers}
+      >
+        <ScrollView
+          ref={zoom.vScrollRef}
+          scrollEnabled={zoom.zoomed && !drag}
+          showsVerticalScrollIndicator={false}
+          scrollEventThrottle={16}
+          onScroll={(e) => zoom.onScrollY(e.nativeEvent.contentOffset.y)}
+        >
+          <ScrollView
+            ref={zoom.hScrollRef}
+            horizontal
+            scrollEnabled={zoom.zoomed && !drag}
+            showsHorizontalScrollIndicator={false}
+            scrollEventThrottle={16}
+            onScroll={(e) => zoom.onScrollX(e.nativeEvent.contentOffset.x)}
+          >
+            {boardView}
           </ScrollView>
-        ) : (
-          boardView
-        )}
+        </ScrollView>
       </View>
 
       <View style={styles.messageRow}>{message}</View>
@@ -468,22 +515,30 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
         </View>
       )}
 
+      <View style={{ flex: 1 }} />
+
       <View style={styles.footer}>
-        <Pressable onPress={() => setZoom(!zoom)}>
-          <Text style={styles.footerLink}>{zoom ? 'Fit board' : 'Zoom board'}</Text>
-        </Pressable>
-        <Pressable onPress={() => setThemeOpen(true)}>
-          <Text style={styles.footerLink}>🎨 Theme</Text>
-        </Pressable>
-        {state.status === 'active' ? (
-          <Pressable onPress={pressResign}>
-            <Text style={[styles.footerLink, confirm === 'resign' && { color: theme.danger }]}>
-              {confirm === 'resign' ? 'Tap again to resign' : 'Resign'}
-            </Text>
+        <View style={styles.footerSide}>
+          <Pressable
+            onPress={() => zoom.toggleAt(pending[0]?.index ?? null)}
+            style={styles.iconButton}
+            accessibilityLabel={zoom.zoomed ? 'Zoom out' : 'Zoom in'}
+          >
+            <MagnifierIcon minus={zoom.zoomed} color={theme.text} />
           </Pressable>
-        ) : (
-          <View />
-        )}
+        </View>
+        <Pressable onPress={() => setThemeOpen(true)} style={styles.themeButton}>
+          <Text style={styles.themeButtonText}>🎨 Theme</Text>
+        </Pressable>
+        <View style={[styles.footerSide, { alignItems: 'flex-end' }]}>
+          {state.status === 'active' && (
+            <Pressable onPress={pressResign}>
+              <Text style={[styles.footerLink, confirm === 'resign' && { color: theme.danger }]}>
+                {confirm === 'resign' ? 'Tap again' : 'Resign'}
+              </Text>
+            </Pressable>
+          )}
+        </View>
       </View>
 
       {/* The tile following your finger */}
@@ -535,6 +590,43 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
           </View>
         </Pressable>
       </Modal>
+    </View>
+  )
+}
+
+/** A magnifying glass with + or − inside. */
+function MagnifierIcon({ minus, color }: { minus: boolean; color: string }) {
+  return (
+    <View style={{ width: 24, height: 24 }}>
+      <View
+        style={{
+          position: 'absolute',
+          left: 0,
+          top: 0,
+          width: 17,
+          height: 17,
+          borderRadius: 9,
+          borderWidth: 2,
+          borderColor: color,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <View style={{ position: 'absolute', width: 8, height: 2, backgroundColor: color }} />
+        {!minus && <View style={{ position: 'absolute', width: 2, height: 8, backgroundColor: color }} />}
+      </View>
+      <View
+        style={{
+          position: 'absolute',
+          left: 15,
+          top: 13,
+          width: 3,
+          height: 10,
+          borderRadius: 2,
+          backgroundColor: color,
+          transform: [{ rotate: '-45deg' }],
+        }}
+      />
     </View>
   )
 }
@@ -640,7 +732,7 @@ function makeStyles(t: WordTheme) {
     scoreValue: { color: t.text, fontSize: 26, fontWeight: '800' },
     statusRow: { flexDirection: 'row', justifyContent: 'space-between', width: '100%', maxWidth: 560, gap: 8 },
     statusText: { color: t.textMuted, fontSize: 12, flexShrink: 1 },
-    boardArea: { alignItems: 'center' },
+    boardArea: { overflow: 'hidden', borderRadius: 6 },
     messageRow: { minHeight: 20, justifyContent: 'center', paddingHorizontal: 8 },
     hint: { color: t.textMuted, fontSize: 13, textAlign: 'center' },
     invalid: { color: t.danger, fontSize: 14, fontWeight: '700', textAlign: 'center' },
@@ -662,7 +754,27 @@ function makeStyles(t: WordTheme) {
     disabled: { opacity: 0.4 },
     buttonText: { color: t.text, fontWeight: '600', fontSize: 15 },
     primaryText: { color: t.accentText, fontWeight: '700', fontSize: 15 },
-    footer: { flexDirection: 'row', justifyContent: 'space-between', width: '100%', maxWidth: 560, paddingHorizontal: 4 },
+    footer: { flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: 560, paddingHorizontal: 4, paddingBottom: 4 },
+    footerSide: { flex: 1 },
+    iconButton: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: t.surface,
+      borderWidth: 1,
+      borderColor: t.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    themeButton: {
+      paddingVertical: 10,
+      paddingHorizontal: 20,
+      borderRadius: 999,
+      backgroundColor: t.surface,
+      borderWidth: 1,
+      borderColor: t.border,
+    },
+    themeButtonText: { color: t.text, fontWeight: '700', fontSize: 15 },
     footerLink: { color: t.textMuted, fontSize: 13, paddingVertical: 6 },
     ghost: {
       position: 'absolute',

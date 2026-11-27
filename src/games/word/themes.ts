@@ -1,7 +1,7 @@
 // Color themes for the Tile Words screen. Each player picks their own (saved on their device);
 // bonus-square positions never change.
 
-export type ThemeId = 'traditional' | 'midnight' | 'blossom' | 'ocean'
+export type ThemeId = 'traditional' | 'midnight' | 'blossom' | 'ocean' | 'forest' | 'mountain'
 
 export interface WordTheme {
   id: ThemeId
@@ -133,6 +133,56 @@ export const THEMES: Record<ThemeId, WordTheme> = {
     lastMove: '#E76F51',
     blankText: '#11698E',
   },
+  forest: {
+    id: 'forest',
+    name: 'Forest',
+    dark: false,
+    background: '#E6EDDD',
+    surface: '#F9FBF4',
+    border: '#C8D6B6',
+    text: '#22311C',
+    textMuted: '#5E7150',
+    accent: '#3B6B33',
+    accentText: '#FFFFFF',
+    danger: '#B4432F',
+    boardFrame: '#33502C',
+    square: '#D3E0C2',
+    squareLine: '#B4C79D',
+    bonus: { TW: '#24401F', DW: '#C98B4F', TL: '#6F9440', DL: '#EADBB4', START: '#C98B4F' },
+    bonusText: { TW: '#EAF2DC', DW: '#FFFFFF', TL: '#FFFFFF', DL: '#6A5226', START: '#FFFFFF' },
+    tile: '#E8CF9F',
+    tileEdge: '#9F7A45',
+    tileText: '#2A2014',
+    tilePending: '#F6E8C8',
+    pendingEdge: '#3B6B33',
+    lastMove: '#C2572B',
+    blankText: '#3B6B33',
+  },
+  mountain: {
+    id: 'mountain',
+    name: 'Mountain',
+    dark: false,
+    background: '#E7EAF0',
+    surface: '#FFFFFF',
+    border: '#CBD2DD',
+    text: '#1F2733',
+    textMuted: '#5D6879',
+    accent: '#3D5A80',
+    accentText: '#FFFFFF',
+    danger: '#B4432F',
+    boardFrame: '#46505F',
+    square: '#D9DEE6',
+    squareLine: '#BCC4D0',
+    bonus: { TW: '#2B3646', DW: '#8EA7C2', TL: '#C2654A', DL: '#F7F8FA', START: '#8EA7C2' },
+    bonusText: { TW: '#FFFFFF', DW: '#FFFFFF', TL: '#FFFFFF', DL: '#46505F', START: '#FFFFFF' },
+    tile: '#F4EFE6',
+    tileEdge: '#A9B1BE',
+    tileText: '#1F2733',
+    tilePending: '#FFFFFF',
+    pendingEdge: '#3D5A80',
+    lastMove: '#E09A2D',
+    blankText: '#3D5A80',
+  },
 }
 
-export const THEME_ORDER: ThemeId[] = ['traditional', 'midnight', 'blossom', 'ocean']
+export const THEME_ORDER: ThemeId[] = ['traditional', 'midnight', 'blossom', 'ocean', 'forest', 'mountain']

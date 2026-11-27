@@ -16,7 +16,7 @@ import {
 } from 'firebase/firestore'
 import type { User } from 'firebase/auth'
 import { db } from './firebase'
-import { GAMES, type AnyMove, type AnyState, type GameKind, type PlayerIndex } from '../games'
+import { GAMES, startingState, type AnyMove, type AnyState, type GameKind, type GameOptions, type PlayerIndex } from '../games'
 
 export type { GameKind } from '../games'
 export type GameStatus = 'waiting' | 'active' | 'finished'
@@ -54,10 +54,9 @@ function makeInviteCode(): string {
   return code
 }
 
-function freshState(kind: GameKind): AnyState {
-  const state = GAMES[kind].newState()
-  state.turn = Math.random() < 0.5 ? 0 : 1 // coin flip for who starts
-  return state
+/** Rematches keep the same settings (e.g. Go board size). */
+function optionsOf(game: Game): GameOptions {
+  return game.kind === 'go' ? { size: (game.state as { size: number }).size } : {}
 }
 
 function fromDoc(id: string, data: DocumentData): Game {
@@ -78,14 +77,14 @@ function fromDoc(id: string, data: DocumentData): Game {
 
 // ---------- online ----------
 
-export async function createOnlineGame(user: User, kind: GameKind): Promise<string> {
+export async function createOnlineGame(user: User, kind: GameKind, options?: GameOptions): Promise<string> {
   const ref = await addDoc(collection(requireDb(), 'games'), {
     kind,
     playerUids: [user.uid],
     playerNames: [displayName(user), null],
     status: 'waiting',
     inviteCode: makeInviteCode(),
-    stateJson: JSON.stringify(freshState(kind)),
+    stateJson: JSON.stringify(startingState(kind, options)),
     version: 0,
     turnUid: null,
     createdAt: serverTimestamp(),
@@ -165,7 +164,7 @@ export async function createOnlineRematch(game: Game, user: User): Promise<strin
   const firestore = requireDb()
   const me = game.playerUids.indexOf(user.uid)
   const them = me === 0 ? 1 : 0
-  const state = freshState(game.kind)
+  const state = startingState(game.kind, optionsOf(game))
   const playerUids = [user.uid, game.playerUids[them]]
   const ref = await addDoc(collection(firestore, 'games'), {
     kind: game.kind,
@@ -184,7 +183,7 @@ export async function createOnlineRematch(game: Game, user: User): Promise<strin
 
 // ---------- shared helpers ----------
 
-export function newLocalGame(names: [string, string], kind: GameKind): Game {
+export function newLocalGame(names: [string, string], kind: GameKind, options?: GameOptions): Game {
   return {
     id: `local-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
     kind,
@@ -192,11 +191,13 @@ export function newLocalGame(names: [string, string], kind: GameKind): Game {
     playerUids: ['p0', 'p1'],
     playerNames: names,
     status: 'active',
-    state: freshState(kind),
+    state: startingState(kind, options),
     version: 0,
     updatedAt: Date.now(),
   }
 }
+
+export { optionsOf }
 
 export function isLocalId(id: string): boolean {
   return id.startsWith('local-')
