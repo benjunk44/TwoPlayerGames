@@ -184,7 +184,10 @@ const GUIDES: Record<GameKind, () => ReactNode> = {
       <Li>Add up the numbers, then <B>subtract 20</B>.</Li>
       <Li>Multiply by 2, 3 or 4 for 1, 2 or 3 Backers — this multiplies losses too!</Li>
       <Li>+20 bonus for a route with 8 or more cards.</Li>
-      <P>Example: 🤝 + 3, 5, 7, 9 → 24 − 20 = 4 → ×2 = 8 points. Your live route scores are shown under each column.</P>
+      <P>
+        Example: 🤝 + 3, 5, 7, 9 → 24 − 20 = 4 → ×2 = 8 points. Under each route you'll see the score before the multiplier (green or
+        red), the multiplier in the route's color, and the +20 bonus once a route reaches 8 cards.
+      </P>
       <H>End of a round</H>
       <Li>The round ends the moment the last deck card is drawn. Keep an eye on the deck count — sometimes drawing from discards stalls the round so you can finish a route.</Li>
     </>
