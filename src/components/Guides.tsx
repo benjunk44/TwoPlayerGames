@@ -175,7 +175,7 @@ const GUIDES: Record<GameKind, () => ReactNode> = {
       <H>The cards</H>
       <Li>60 cards: each route has numbers 2–10 and three 🤝 Backers. Each player holds 8 cards.</Li>
       <H>Your turn — play one card, then draw one</H>
-      <Li><B>Play</B> a card onto your own route of that color, or <B>discard</B> it onto that route's discard pile in the middle.</Li>
+      <Li>Tap a card in your hand, then choose <B>Play</B> (onto your own route of that color) or <B>Discard</B> (onto that route's discard pile in the middle).</Li>
       <Li>On a route, numbers must go <B>up</B> — gaps are fine (2, 5, 9), but you can never play lower than your highest card there.</Li>
       <Li>🤝 Backers must be played on a route <B>before</B> any numbers.</Li>
       <Li><B>Draw</B> from the deck or take the top card of any discard pile — but not the one you just discarded.</Li>
@@ -191,7 +191,7 @@ const GUIDES: Record<GameKind, () => ReactNode> = {
       <H>Callie's Custom Ruleset</H>
       <Li>Pick it when starting a game. Each player starts with <B>10 cards</B> instead of 8.</Li>
       <Li>When the deck runs out, the round isn't over yet: each player makes <B>2 more plays</B> from their hand (play or discard, no drawing), taking turns.</Li>
-      <Li>Each player gets <B>1 mulligan per round</B>. Tap <B>Use</B> in the 🎲 Mulligan box, then play a card onto its route ignoring the order rules — for example a 🤝 or a 2 after 🤝 4 5. It counts as your play for that turn.</Li>
+      <Li>Each player gets <B>1 mulligan per round</B>. Tap a card that's too low for its route and choose <B>🎲 Mulligan</B> to play it there anyway — for example a 🤝 or a 2 after 🤝 4 5. It counts as your play for that turn. The button is greyed out when the card can be played normally or your mulligan is used up.</Li>
       <H>End of a round</H>
       <Li>The round ends the moment the last deck card is drawn. Keep an eye on the deck count — sometimes drawing from discards stalls the round so you can finish a route.</Li>
     </>
