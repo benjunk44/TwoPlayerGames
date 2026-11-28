@@ -31,6 +31,7 @@ export type HighlandMove =
   | { type: 'play'; card: string; to: 'route' | 'discard'; mulligan?: boolean }
   | { type: 'draw'; from: 'deck' }
   | { type: 'draw'; from: 'discard'; route: number }
+  | { type: 'undo' } // Callie's Custom: take back this turn's play before drawing
   | { type: 'resign' }
 
 export interface HighlandRecord {
@@ -192,6 +193,25 @@ export function applyHighlandMove(state: HighlandState, player: PlayerIndex, mov
     return { ok: true, state: next }
   }
   if (state.turn !== player) return { ok: false, error: "It's not your turn." }
+
+  if (move.type === 'undo') {
+    if (rulesOf(state) !== 'callie') return { ok: false, error: 'Undo is only in Callie’s Custom Ruleset.' }
+    const last = next.history[next.history.length - 1]
+    if (state.phase !== 'draw' || !last || last.player !== player || last.type !== 'play' || !last.card) {
+      return { ok: false, error: 'You can only undo a play before you draw.' }
+    }
+    const card = last.card
+    const r = routeOf(card)
+    const pile = last.to === 'route' ? next.routes[player][r] : next.discards[r]
+    if (pile[pile.length - 1] !== card) return { ok: false, error: 'That play can’t be undone.' }
+    pile.pop()
+    next.hands[player].push(card)
+    if (last.mulligan && next.mulligansUsed) next.mulligansUsed[player] = false
+    next.history.pop()
+    next.justDiscarded = null
+    next.phase = 'play'
+    return { ok: true, state: next }
+  }
 
   if (move.type === 'play') {
     if (state.phase === 'draw') return { ok: false, error: 'Draw a card to finish your turn.' }

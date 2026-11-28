@@ -187,6 +187,8 @@ export default function HighlandGame({ game, me, onMove, onRematch }: Props) {
   const playToRoute = () => selected && send({ type: 'play', card: selected, to: 'route' })
   const mulliganToRoute = () => selected && send({ type: 'play', card: selected, to: 'route', mulligan: true })
   const discard = () => selected && send({ type: 'play', card: selected, to: 'discard' })
+  const lastEvent = state.history[state.history.length - 1]
+  const canUndo = callie && myTurn && state.phase === 'draw' && lastEvent?.player === actor && lastEvent.type === 'play'
 
   let message: string
   if (state.status === 'finished') {
@@ -198,7 +200,10 @@ export default function HighlandGame({ game, me, onMove, onRematch }: Props) {
           : `${names[state.winner]} wins ${state.totals[state.winner]} to ${state.totals[state.winner === 0 ? 1 : 0]}!`
   } else if (error) message = error
   else if (!myTurn) message = `Waiting for ${names[state.turn]}…`
-  else if (state.phase === 'draw') message = 'Now draw: tap the deck, or the top card of a discard pile.'
+  else if (state.phase === 'draw')
+    message = canUndo
+      ? 'Now draw: tap the deck or a discard pile — or undo to change your play.'
+      : 'Now draw: tap the deck, or the top card of a discard pile.'
   else if (state.phase === 'final' && !selected)
     message = `Deck's empty! Final plays: ${finalLeft} left for you — play or discard, no drawing.`
   else if (!selected) message = 'Tap a card in your hand to play it.'
@@ -301,6 +306,16 @@ export default function HighlandGame({ game, me, onMove, onRematch }: Props) {
       {state.status === 'finished' && (
         <View style={gameStyles.actions}>
           <GameButton label="Rematch" primary onPress={onRematch} />
+        </View>
+      )}
+
+      {canUndo && (
+        <View style={[gameStyles.actions, { maxWidth: 240 }]}>
+          <GameButton
+            label={busy ? '…' : `↩ Undo ${lastEvent.to === 'discard' ? 'discard' : lastEvent.mulligan ? 'mulligan' : 'play'}`}
+            disabled={busy}
+            onPress={() => send({ type: 'undo' })}
+          />
         </View>
       )}
 

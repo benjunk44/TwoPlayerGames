@@ -175,3 +175,57 @@ describe("Callie's Custom Ruleset", () => {
     expect(applyHighlandMove(s, 0, { type: 'play', card: s.hands[0][0], to: 'route', mulligan: true }).ok).toBe(false)
   })
 })
+
+describe("Callie's Custom undo", () => {
+  function callie(): HighlandState {
+    const s = newHighlandGame(3, () => 0.3, 'callie')
+    s.hands = [
+      ['0-5', '1-7', '2-b0', '3-2', '4-9', '0-3', '1-2', '2-4', '0-b1', '1-9'],
+      ['0-6', '1-8', '2-5', '3-3', '4-10', '0-9', '1-3', '2-6', '3-9', '4-2'],
+    ]
+    s.deck = ['4-3', '4-4', '4-5']
+    s.turn = 0
+    s.phase = 'play'
+    return s
+  }
+  it('undoes a route play before drawing', () => {
+    const s = run(callie(), [[0, { type: 'play', card: '0-5', to: 'route' }], [0, { type: 'undo' }]])
+    expect(s.routes[0][0]).toEqual([])
+    expect(s.hands[0]).toContain('0-5')
+    expect(s.phase).toBe('play')
+    expect(s.turn).toBe(0)
+  })
+  it('undoes a discard, and the card can be played differently', () => {
+    const s = run(callie(), [
+      [0, { type: 'play', card: '3-2', to: 'discard' }],
+      [0, { type: 'undo' }],
+      [0, { type: 'play', card: '3-2', to: 'route' }],
+    ])
+    expect(s.discards[3]).toEqual([])
+    expect(s.routes[0][3]).toEqual(['3-2'])
+  })
+  it('undoing a mulligan gives the mulligan back', () => {
+    let s = run(callie(), [
+      [0, { type: 'play', card: '0-5', to: 'route' }],
+      [0, { type: 'draw', from: 'deck' }],
+      [1, { type: 'play', card: '3-3', to: 'discard' }],
+      [1, { type: 'draw', from: 'deck' }],
+      [0, { type: 'play', card: '0-3', to: 'route', mulligan: true }],
+    ])
+    expect(s.mulligansUsed).toEqual([true, false])
+    s = run(s, [[0, { type: 'undo' }]])
+    expect(s.mulligansUsed).toEqual([false, false])
+    expect(s.routes[0][0]).toEqual(['0-5'])
+  })
+  it("can't undo after drawing, or in traditional games", () => {
+    const s = run(callie(), [
+      [0, { type: 'play', card: '0-5', to: 'route' }],
+      [0, { type: 'draw', from: 'deck' }],
+    ])
+    expect(applyHighlandMove(s, 1, { type: 'undo' }).ok).toBe(false)
+    const t = newHighlandGame(3, () => 0.3)
+    t.turn = 0
+    const r = applyHighlandMove(t, 0, { type: 'play', card: t.hands[0][0], to: 'discard' })
+    expect(r.ok && applyHighlandMove(r.state, 0, { type: 'undo' }).ok).toBe(false)
+  })
+})

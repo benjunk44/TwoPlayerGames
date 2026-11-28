@@ -192,6 +192,7 @@ const GUIDES: Record<GameKind, () => ReactNode> = {
       <Li>Pick it when starting a game. Each player starts with <B>10 cards</B> instead of 8.</Li>
       <Li>When the deck runs out, the round isn't over yet: each player makes <B>2 more plays</B> from their hand (play or discard, no drawing), taking turns.</Li>
       <Li>Each player gets <B>1 mulligan per round</B>. Tap a card that's too low for its route and choose <B>🎲 Mulligan</B> to play it there anyway — for example a 🤝 or a 2 after 🤝 4 5. It counts as your play for that turn. The button is greyed out when the card can be played normally or your mulligan is used up.</Li>
+      <Li>Changed your mind? After you play, discard or mulligan — but before you draw — tap <B>↩ Undo</B> to take the card back (a mulligan is returned too).</Li>
       <H>End of a round</H>
       <Li>The round ends the moment the last deck card is drawn. Keep an eye on the deck count — sometimes drawing from discards stalls the round so you can finish a route.</Li>
     </>
