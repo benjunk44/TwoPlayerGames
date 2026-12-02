@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { useEffect, useState } from 'react'
+import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import {
   FLEET,
   GRID,
@@ -17,6 +17,7 @@ import {
 import type { Game } from '../../lib/games'
 import { colors } from '../../lib/theme'
 import { GameButton, PlayerBar, ResignLink, gameStyles } from '../PlayerBar'
+import { isMuted, playSound, preloadSounds, setMuted } from '../../lib/sounds'
 
 interface Props {
   game: Game
@@ -33,7 +34,43 @@ const SHIP = '#6B7A8C'
 const HIT = '#D9412B'
 const SUNK = '#7A1E12'
 
+const OUTLINE = '#17212C'
+// Number of shots on screen the last time each game was shown here, to announce new ones once.
+const seenShots = new Map<string, number>()
+
+/** Which sides of cell `i` are on the outside of its ship. */
+function shipEdges(fleet: Ship[] | null | undefined, i: number): Edges | undefined {
+  const ship = fleet?.find((s) => s.cells.includes(i))
+  if (!ship) return undefined
+  const r = Math.floor(i / GRID)
+  const c = i % GRID
+  const same = (rr: number, cc: number) => rr >= 0 && rr < GRID && cc >= 0 && cc < GRID && ship.cells.includes(rr * GRID + cc)
+  return { t: !same(r - 1, c), r: !same(r, c + 1), b: !same(r + 1, c), l: !same(r, c - 1) }
+}
+
+function outlineStyle(e: Edges, color: string) {
+  const inner = 'rgba(255,255,255,0.18)'
+  return {
+    borderTopWidth: e.t ? 2.5 : 0.5,
+    borderRightWidth: e.r ? 2.5 : 0.5,
+    borderBottomWidth: e.b ? 2.5 : 0.5,
+    borderLeftWidth: e.l ? 2.5 : 0.5,
+    borderTopColor: e.t ? color : inner,
+    borderRightColor: e.r ? color : inner,
+    borderBottomColor: e.b ? color : inner,
+    borderLeftColor: e.l ? color : inner,
+  }
+}
+
+interface Edges {
+  t: boolean
+  r: boolean
+  b: boolean
+  l: boolean
+}
+
 interface CellLook {
+  edges?: Edges // outline sides for a ship cell (where the neighbour isn't part of the same ship)
   ship?: boolean
   hit?: boolean
   miss?: boolean
@@ -83,6 +120,7 @@ function Grid({
                   l.ship && { backgroundColor: SHIP },
                   l.selected && { backgroundColor: colors.accent },
                   l.sunk && { backgroundColor: SUNK },
+                  l.edges && outlineStyle(l.edges, l.sunk ? '#2A0703' : OUTLINE),
                   l.aim && styles.aim,
                 ]}
               >
@@ -112,6 +150,33 @@ export default function BattleGame({ game, me, onMove, onRematch }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [armed, setArmed] = useState(false)
+  const [muted, setMutedState] = useState(isMuted)
+
+  // Announce (and play a sound for) the newest shot if it arrived since this game was last on screen.
+  const shots = state.history.filter((h) => h.type === 'fire')
+  const [shotPopup, setShotPopup] = useState<BattleRecord | null>(() => {
+    const prev = seenShots.get(game.id)
+    return prev !== undefined && shots.length > prev ? shots[shots.length - 1] : null
+  })
+  useEffect(() => {
+    seenShots.set(game.id, shots.length)
+    preloadSounds(['miss', 'hit', 'sunk'])
+    if (!shotPopup) return
+    playSound(shotPopup.sunk ? 'sunk' : shotPopup.hit ? 'hit' : 'miss')
+    const t = setTimeout(() => setShotPopup(null), 1500)
+    return () => clearTimeout(t)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const popup = shotPopup && (
+    <Modal visible transparent animationType="fade" onRequestClose={() => setShotPopup(null)}>
+      <Pressable style={styles.popupBackdrop} onPress={() => setShotPopup(null)}>
+        <View style={[styles.popup, shotPopup.sunk ? styles.popupSunk : shotPopup.hit ? styles.popupHit : styles.popupMiss]}>
+          <Text style={styles.popupIcon}>{shotPopup.sunk ? '💥🚢' : shotPopup.hit ? '💥' : '💦'}</Text>
+          <Text style={styles.popupText}>{announce(shotPopup, names, isLocal ? null : actor)}</Text>
+        </View>
+      </Pressable>
+    </Modal>
+  )
 
   const { width } = useWindowDimensions()
   const big = Math.floor((Math.min(width, 520) - 50) / (GRID + 0.55))
@@ -155,6 +220,7 @@ export default function BattleGame({ game, me, onMove, onRematch }: Props) {
         <View style={{ flexDirection: 'row', width: 220 }}>
           <GameButton label="I'm ready" primary onPress={() => setRevealed(true)} />
         </View>
+        {popup}
       </View>
     )
   }
@@ -195,7 +261,11 @@ export default function BattleGame({ game, me, onMove, onRematch }: Props) {
         <Text style={gameStyles.message}>
           {error ?? (picked === null ? 'Tap a ship to pick it up, or Shuffle.' : `Tap a square to move your ${FLEET[picked].name}, or Rotate.`)}
         </Text>
-        <Grid size={big} look={(i) => ({ ship: owner.has(i), selected: owner.get(i) === picked && picked !== null })} onPress={tapCell} />
+        <Grid
+          size={big}
+          look={(i) => ({ ship: owner.has(i), selected: owner.get(i) === picked && picked !== null, edges: shipEdges(draft, i) })}
+          onPress={tapCell}
+        />
         <Text style={styles.legend}>{FLEET.map((f) => `${f.name} ${f.size}`).join(' · ')}</Text>
         <View style={gameStyles.actions}>
           <GameButton label="Shuffle" onPress={() => { setDraft(randomFleet()); setPicked(null) }} />
@@ -217,12 +287,13 @@ export default function BattleGame({ game, me, onMove, onRematch }: Props) {
     const ship = enemyFleet?.find((s) => s.cells.includes(i))
     const shot = myShots.includes(i)
     const sunk = !!ship && isSunk(ship, myShots)
-    return { hit: shot && !!ship, miss: shot && !ship, sunk, ship: finished && !!ship, aim: aim === i }
+    const shown = sunk || (finished && !!ship)
+    return { hit: shot && !!ship, miss: shot && !ship, sunk, ship: finished && !!ship, aim: aim === i, edges: shown ? shipEdges(enemyFleet, i) : undefined }
   }
   const homeLook = (i: number): CellLook => {
     const ship = myFleet?.find((s) => s.cells.includes(i))
     const shot = theirShots.includes(i)
-    return { ship: !!ship, hit: shot && !!ship, miss: shot && !ship, sunk: !!ship && isSunk(ship, theirShots) }
+    return { ship: !!ship, hit: shot && !!ship, miss: shot && !ship, sunk: !!ship && isSunk(ship, theirShots), edges: shipEdges(myFleet, i) }
   }
 
   let message: string
@@ -286,13 +357,34 @@ export default function BattleGame({ game, me, onMove, onRematch }: Props) {
         </View>
       )}
 
-      {!finished && (
-        <View style={[gameStyles.footer, { justifyContent: 'flex-end' }]}>
-          <ResignLink armed={armed} onPress={() => (armed ? send({ type: 'resign' }) : setArmed(true))} />
-        </View>
-      )}
+      <View style={gameStyles.footer}>
+        <Pressable
+          onPress={() => {
+            setMuted(!muted)
+            setMutedState(!muted)
+          }}
+          accessibilityLabel="toggle sound"
+        >
+          <Text style={gameStyles.link}>{muted ? '🔇 Sound off' : '🔊 Sound on'}</Text>
+        </Pressable>
+        {!finished && <ResignLink armed={armed} onPress={() => (armed ? send({ type: 'resign' }) : setArmed(true))} />}
+      </View>
+      {popup}
     </View>
   )
+}
+
+/** "Callie targeted E8 — miss!" / "You targeted E5 — hit! You sank their Cruiser!" */
+function announce(shot: BattleRecord, names: string[], me: PlayerIndex | null): string {
+  const mine = me !== null && shot.player === me
+  const who = mine ? 'You' : names[shot.player]
+  const result = !shot.hit ? 'miss!' : 'hit!'
+  let text = `${who} targeted ${coord(shot.cell!)} — ${result}`
+  if (shot.sunk) {
+    if (me === null) text += ` ${names[shot.player]} sank the ${shot.sunk}!`
+    else text += mine ? ` You sank their ${shot.sunk}!` : ` They sank your ${shot.sunk}!`
+  }
+  return text
 }
 
 function describeShot(shot: BattleRecord, names: string[]): string {
@@ -304,6 +396,13 @@ function describeShot(shot: BattleRecord, names: string[]): string {
 }
 
 const styles = StyleSheet.create({
+  popupBackdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  popup: { borderRadius: 20, paddingVertical: 22, paddingHorizontal: 26, alignItems: 'center', gap: 6, maxWidth: 340, shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 14, elevation: 10 },
+  popupMiss: { backgroundColor: '#1B6A8A' },
+  popupHit: { backgroundColor: '#C0392B' },
+  popupSunk: { backgroundColor: '#5B1209' },
+  popupIcon: { fontSize: 34 },
+  popupText: { color: '#fff', fontSize: 20, fontWeight: '800', textAlign: 'center' },
   cell: { backgroundColor: SEA, borderWidth: 0.5, borderColor: '#9CC4DA', alignItems: 'center', justifyContent: 'center' },
   aim: { borderWidth: 3, borderColor: '#F2B705' },
   mark: { fontWeight: '900' },
