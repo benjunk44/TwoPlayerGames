@@ -157,6 +157,7 @@ const GUIDES: Record<GameKind, () => ReactNode> = {
       <Li><B>Draw:</B> tap the stock, or tap a card in the discard pile. Taking a card from deeper in the pile takes every card above it too — and you must meld that deepest card this turn.</Li>
       <Li><B>Meld:</B> select 3+ cards and tap Meld. <B>Lay off:</B> tap any meld on the table (yours or theirs), select cards that extend it, and tap Lay off.</Li>
       <Li><B>Discard:</B> select one card and tap Discard to end your turn.</Li>
+      <Li><B>Undo:</B> before you discard, tap ↩ Undo to take back your last meld or lay-off (as many times as you like). Draws and discards can't be undone.</Li>
       <H>Ending a round</H>
       <Li>A round ends when someone discards their last card (you must keep one card to discard — you can't meld your whole hand), or when the stock runs out.</Li>
       <Li>You score the cards you melded or laid off, <B>minus</B> the cards still in your hand. Rounds can score negative.</Li>

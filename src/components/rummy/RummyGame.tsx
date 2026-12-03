@@ -133,6 +133,8 @@ export default function RummyGame({ game, me, onMove, onRematch }: Props) {
   const canMeld = myTurn && state.phase === 'play' && selected.length >= 3 && !!arrangeMeld(selected) && selected.length < hand.length
   const canLayoff = myTurn && state.phase === 'play' && !!targetMeld && selected.length > 0 && !!arrangeLayoff(targetMeld, selected) && selected.length < hand.length
   const canDiscard = myTurn && state.phase === 'play' && selected.length === 1
+  const lastMove = state.history[state.history.length - 1]
+  const canUndo = myTurn && state.phase === 'play' && lastMove?.player === actor && (lastMove.type === 'meld' || lastMove.type === 'layoff')
 
   let message: string
   if (state.status === 'finished') {
@@ -260,6 +262,16 @@ export default function RummyGame({ game, me, onMove, onRematch }: Props) {
         )
       ) : (
         myTurn && (
+          <View style={{ gap: 8, alignSelf: 'stretch', alignItems: 'center' }}>
+          {canUndo && (
+            <View style={[gameStyles.actions, { maxWidth: 260 }]}>
+              <GameButton
+                label={busy ? '…' : `↩ Undo ${lastMove.type === 'meld' ? 'meld' : 'lay-off'} (${(lastMove.cards ?? []).map(cardName).join(' ')})`}
+                disabled={busy}
+                onPress={() => send({ type: 'undo' })}
+              />
+            </View>
+          )}
           <View style={gameStyles.actions}>
             <GameButton label="Meld" disabled={!canMeld || busy} onPress={() => send({ type: 'meld', cards: selected })} />
             <GameButton
@@ -268,6 +280,7 @@ export default function RummyGame({ game, me, onMove, onRematch }: Props) {
               onPress={() => targetMeld && send({ type: 'layoff', meldId: targetMeld.id, cards: selected })}
             />
             <GameButton label="Discard" primary disabled={!canDiscard || busy} onPress={() => send({ type: 'discard', card: selected[0] })} />
+          </View>
           </View>
         )
       )}

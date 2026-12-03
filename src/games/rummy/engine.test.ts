@@ -185,3 +185,40 @@ describe('scoring', () => {
     expect(r.ok && r.state.winner).toBe(0)
   })
 })
+
+describe('undo', () => {
+  it('takes back a meld, then a lay-off, in reverse order', () => {
+    let s = run(custom(['7S', '7H', '7D', '7C', 'KC', '2D'], ['2H']), [
+      [0, { type: 'draw', from: 'stock' }],
+      [0, { type: 'meld', cards: ['7S', '7H', '7D'] }],
+      [0, { type: 'layoff', meldId: 1, cards: ['7C'] }],
+    ])
+    s = run(s, [[0, { type: 'undo' }]])
+    expect(s.melds[0].cards.map((c) => c.card)).toEqual(['7S', '7H', '7D'])
+    expect(s.hands[0]).toContain('7C')
+    s = run(s, [[0, { type: 'undo' }]])
+    expect(s.melds).toHaveLength(0)
+    expect(s.hands[0].sort()).toEqual(['2D', '7C', '7D', '7H', '7S', '9S', 'KC'].sort())
+    // Nothing left to undo (the draw can't be taken back).
+    expect(applyRummyMove(s, 0, { type: 'undo' }).ok).toBe(false)
+  })
+  it('undoing a meld of the must-meld card brings the requirement back', () => {
+    let s = run(custom(['8H', '9H', 'KC', 'QD'], ['2H'], ['2C', '7H', '4S', '5D']), [
+      [0, { type: 'draw', from: 'discard', index: 1 }],
+      [0, { type: 'meld', cards: ['7H', '8H', '9H'] }],
+    ])
+    expect(s.mustMeld).toBe(null)
+    s = run(s, [[0, { type: 'undo' }]])
+    expect(s.mustMeld).toBe('7H')
+    expect(applyRummyMove(s, 0, { type: 'discard', card: 'KC' }).ok).toBe(false)
+  })
+  it("can't undo after discarding or on the opponent's turn", () => {
+    const s = run(custom(['7S', '7H', '7D', 'KC', '2D'], ['2H', '3H']), [
+      [0, { type: 'draw', from: 'stock' }],
+      [0, { type: 'meld', cards: ['7S', '7H', '7D'] }],
+      [0, { type: 'discard', card: 'KC' }],
+    ])
+    expect(applyRummyMove(s, 0, { type: 'undo' }).ok).toBe(false)
+    expect(applyRummyMove(s, 1, { type: 'undo' }).ok).toBe(false)
+  })
+})

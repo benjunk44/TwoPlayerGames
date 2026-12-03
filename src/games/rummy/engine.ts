@@ -29,6 +29,7 @@ export type RummyMove =
   | { type: 'meld'; cards: string[] }
   | { type: 'layoff'; meldId: number; cards: string[] }
   | { type: 'discard'; card: string }
+  | { type: 'undo' } // take back this turn's most recent meld or lay-off
   | { type: 'resign' }
 
 export interface RummyRecord {
@@ -37,6 +38,8 @@ export interface RummyRecord {
   cards?: string[]
   from?: 'stock' | 'discard'
   count?: number
+  meldId?: number // meld created / extended (for undo)
+  clearedMustMeld?: string // the must-meld card this move used up (restored on undo)
 }
 
 export interface RoundSummary {
@@ -314,6 +317,24 @@ export function applyRummyMove(state: RummyState, player: PlayerIndex, move: Rum
   if (state.turn !== player) return { ok: false, error: "It's not your turn." }
   const hand = next.hands[player]
 
+  if (move.type === 'undo') {
+    const last = next.history[next.history.length - 1]
+    if (state.phase !== 'play' || !last || last.player !== player || (last.type !== 'meld' && last.type !== 'layoff')) {
+      return { ok: false, error: 'Nothing to undo — only melds and lay-offs this turn can be taken back.' }
+    }
+    const meld = next.melds.find((m) => m.id === last.meldId)
+    const cards = last.cards ?? []
+    if (!meld || !cards.every((c) => meld.cards.some((mc) => mc.card === c && mc.owner === player))) {
+      return { ok: false, error: 'That move can’t be undone.' }
+    }
+    meld.cards = meld.cards.filter((mc) => !cards.includes(mc.card))
+    if (meld.cards.length === 0) next.melds = next.melds.filter((m) => m.id !== meld.id)
+    hand.push(...cards)
+    if (last.clearedMustMeld) next.mustMeld = last.clearedMustMeld
+    next.history.pop()
+    return { ok: true, state: next }
+  }
+
   switch (move.type) {
     case 'draw': {
       if (state.phase !== 'draw') return { ok: false, error: 'You already drew this turn.' }
@@ -362,8 +383,9 @@ export function applyRummyMove(state: RummyState, player: PlayerIndex, move: Rum
       for (const { card, rank } of arranged.cards) meld.cards.push({ card, owner: player, rank })
       if (meld.kind === 'run') meld.cards.sort((a, b) => a.rank - b.rank)
       next.hands[player] = left
-      if (next.mustMeld && move.cards.includes(next.mustMeld)) next.mustMeld = null
-      next.history.push({ player, type: move.type, cards: move.cards })
+      const cleared = next.mustMeld && move.cards.includes(next.mustMeld) ? next.mustMeld : undefined
+      if (cleared) next.mustMeld = null
+      next.history.push({ player, type: move.type, cards: move.cards, meldId: meld.id, ...(cleared ? { clearedMustMeld: cleared } : {}) })
       return { ok: true, state: next }
     }
     case 'discard': {
