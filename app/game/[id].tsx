@@ -63,7 +63,19 @@ export default function GameScreen() {
 
   return (
     <Screen
-      right={<RefreshButton onRefresh={refresh} tint={game.kind === 'word' ? theme.accent : undefined} />}
+      right={
+        <View style={styles.topActions}>
+          <Pressable
+            onPress={() => router.push(`/rules/${game.kind}`)}
+            hitSlop={10}
+            accessibilityLabel="how to play"
+            style={[styles.info, game.kind === 'word' && { borderColor: theme.accent }]}
+          >
+            <Text style={[styles.infoText, game.kind === 'word' && { color: theme.accent }]}>i</Text>
+          </Pressable>
+          <RefreshButton onRefresh={refresh} tint={game.kind === 'word' ? theme.accent : undefined} />
+        </View>
+      }
       back
       scroll={game.kind === 'battle' || game.kind === 'go'}
       background={game.kind === 'word' ? theme.background : undefined}
@@ -179,4 +191,7 @@ const styles = StyleSheet.create({
   code: { fontSize: 44, fontWeight: '800', letterSpacing: 8, color: colors.text },
   link: { color: colors.accent, padding: 8 },
   refresh: { color: colors.accent, fontSize: 15, fontWeight: '600', paddingVertical: 4 },
+  topActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  info: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  infoText: { color: colors.accent, fontWeight: '900', fontSize: 15, fontStyle: 'italic', fontFamily: 'Georgia, serif' },
 })

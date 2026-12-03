@@ -93,6 +93,12 @@ describe('turns', () => {
     expect(s.melds).toHaveLength(1)
     expect(s.hands[0]).toEqual(['9S'])
   })
+  it('remembers the drawn card(s) until the discard', () => {
+    let s = run(custom(['7S', '7H', '7D', 'KC'], ['2H']), [[0, { type: 'draw', from: 'stock' }]])
+    expect(s.justDrawn).toEqual(['9S'])
+    s = run(s, [[0, { type: 'discard', card: 'KC' }]])
+    expect(s.justDrawn).toBe(null)
+  })
   it('must draw before melding or discarding', () => {
     const s = custom(['7S', '7H', '7D', 'KC'], ['2H'])
     expect(applyRummyMove(s, 0, { type: 'discard', card: 'KC' }).ok).toBe(false)

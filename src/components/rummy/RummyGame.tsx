@@ -1,14 +1,16 @@
-import { useMemo, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { useEffect, useMemo, useState } from 'react'
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import {
   TARGET,
   arrangeLayoff,
   arrangeMeld,
   cardName,
   handPoints,
+  meldPoints,
   isJoker,
   rankOf,
   type Meld,
+  type RummyRecord,
   type PlayerIndex,
   type RummyMove,
   type RummyState,
@@ -28,6 +30,26 @@ interface Props {
 
 const SUIT_ORDER = 'SHCD'
 const dismissedRounds = new Set<string>()
+// Turn each game was last shown at on this device (for the "your turn" pop-up).
+const seenTurn = new Map<string, number>()
+
+// Hand sort order: remembered until changed, across games and app restarts.
+const SORT_KEY = 'twoplayergames.rummySort'
+let sortBySuit: boolean = (() => {
+  try {
+    return globalThis.localStorage?.getItem(SORT_KEY) !== 'rank'
+  } catch {
+    return true
+  }
+})()
+function rememberSort(bySuit: boolean) {
+  sortBySuit = bySuit
+  try {
+    globalThis.localStorage?.setItem(SORT_KEY, bySuit ? 'suit' : 'rank')
+  } catch {
+    // ignore
+  }
+}
 
 function sortHand(cards: string[], bySuit: boolean): string[] {
   return [...cards].sort((a, b) => {
@@ -52,12 +74,26 @@ export default function RummyGame({ game, me, onMove, onRematch }: Props) {
   const [selected, setSelected] = useState<string[]>([])
   const [target, setTarget] = useState<number | null>(null)
   const [pickIndex, setPickIndex] = useState<number | null>(null)
-  const [bySuit, setBySuit] = useState(true)
+  const [bySuit, setBySuit] = useState(sortBySuit)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [armed, setArmed] = useState(false)
   const roundKey = `${game.id}:${state.lastRound?.round}`
   const [showRound, setShowRound] = useState(!!state.lastRound && !dismissedRounds.has(roundKey))
+
+  // "Callie drew from the stock and discarded the K♣. Your turn!" -- online games only.
+  const [turnPopup, setTurnPopup] = useState<string | null>(() => {
+    const prev = seenTurn.get(game.id)
+    if (isLocal || prev === undefined || prev === state.turnNumber || !myTurn || state.phase !== 'draw') return null
+    if (state.history.at(-1)?.type === 'round') return null // the round summary covers it
+    return describeTurn(state.history, opponent, names[opponent])
+  })
+  useEffect(() => {
+    seenTurn.set(game.id, state.turnNumber)
+    if (!turnPopup) return
+    const t = setTimeout(() => setTurnPopup(null), 1000)
+    return () => clearTimeout(t)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const hand = useMemo(() => sortHand(state.hands[actor], bySuit), [state.hands, actor, bySuit])
   const targetMeld = state.melds.find((m) => m.id === target) ?? null
@@ -144,6 +180,7 @@ export default function RummyGame({ game, me, onMove, onRematch }: Props) {
   }
 
   return (
+    <View style={{ flex: 1 }}>
     <ScrollView contentContainerStyle={[gameStyles.container, { paddingBottom: 24 }]}>
       <PlayerBar
         names={names}
@@ -240,7 +277,12 @@ export default function RummyGame({ game, me, onMove, onRematch }: Props) {
         <Text style={styles.label}>
           Your hand · {hand.length} cards · {hand.reduce((s, c) => s + handPoints(c), 0)} pts if caught
         </Text>
-        <Pressable onPress={() => setBySuit(!bySuit)}>
+        <Pressable
+          onPress={() => {
+            rememberSort(!bySuit)
+            setBySuit(!bySuit)
+          }}
+        >
           <Text style={styles.sortLink}>Sort by {bySuit ? 'rank' : 'suit'}</Text>
         </Pressable>
       </View>
@@ -248,9 +290,11 @@ export default function RummyGame({ game, me, onMove, onRematch }: Props) {
         cards={hand}
         cardWidth={CARD_W * 1.15}
         maxWidth={520}
-        render={(c) => <PlayingCard card={c} scale={1.15} selected={selected.includes(c)} highlight={c === state.mustMeld} onPress={() => toggle(c)} />}
+        render={(c) => <PlayingCard card={c} scale={1.15} selected={selected.includes(c)} highlight={c === state.mustMeld} drawn={myTurn && !!state.justDrawn?.includes(c)} onPress={() => toggle(c)} />}
       />
       <Text style={styles.opponentNote}>{names[opponent]} holds {state.hands[opponent].length} cards.</Text>
+
+      {state.status === 'active' && <RoundTally state={state} player={actor} />}
 
       {state.status === 'active' && (
         <View style={[gameStyles.footer, { justifyContent: 'flex-end' }]}>
@@ -258,7 +302,62 @@ export default function RummyGame({ game, me, onMove, onRematch }: Props) {
         </View>
       )}
     </ScrollView>
+      <Modal visible={!!turnPopup} transparent animationType="fade" onRequestClose={() => setTurnPopup(null)}>
+        <Pressable style={styles.popupBackdrop} onPress={() => setTurnPopup(null)}>
+          <View style={styles.popup}>
+            <Text style={styles.popupText}>{turnPopup}</Text>
+            <Text style={styles.popupTitle}>Your turn!</Text>
+          </View>
+        </Pressable>
+      </Modal>
+    </View>
   )
+}
+
+/** Points you've laid down this round, minus what's in your hand. */
+function RoundTally({ state, player }: { state: RummyState; player: PlayerIndex }) {
+  let played = 0
+  for (const m of state.melds) for (const c of m.cards) if (c.owner === player) played += meldPoints(c.card, c.rank, m.kind)
+  const inHand = state.hands[player].reduce((s, c) => s + handPoints(c), 0)
+  const total = played - inHand
+  return (
+    <View style={styles.tally}>
+      <View style={styles.tallyCell}>
+        <Text style={styles.tallyLabel}>Played</Text>
+        <Text style={styles.tallyValue}>{played}</Text>
+      </View>
+      <Text style={styles.tallyOp}>−</Text>
+      <View style={styles.tallyCell}>
+        <Text style={styles.tallyLabel}>In hand</Text>
+        <Text style={styles.tallyValue}>{inHand}</Text>
+      </View>
+      <Text style={styles.tallyOp}>=</Text>
+      <View style={styles.tallyCell}>
+        <Text style={styles.tallyLabel}>Round total</Text>
+        <Text style={[styles.tallyValue, { color: total < 0 ? colors.danger : colors.accent }]}>
+          {total > 0 ? '+' : ''}
+          {total}
+        </Text>
+      </View>
+    </View>
+  )
+}
+
+/** What the opponent did on their last turn, e.g. "Callie drew from the stock and discarded the K♣." */
+function describeTurn(history: RummyRecord[], player: PlayerIndex, name: string): string {
+  const turn: RummyRecord[] = []
+  for (let i = history.length - 1; i >= 0 && history[i].player === player && history[i].type !== 'round'; i--) turn.unshift(history[i])
+  const parts: string[] = []
+  for (const h of turn) {
+    const cards = (h.cards ?? []).map(cardName).join(' ')
+    if (h.type === 'draw') parts.push(h.from === 'stock' ? 'drew from the stock' : `took ${cards} from the discard pile`)
+    else if (h.type === 'meld') parts.push(`melded ${cards}`)
+    else if (h.type === 'layoff') parts.push(`laid off ${cards}`)
+    else if (h.type === 'discard') parts.push(`discarded the ${cards}`)
+  }
+  if (parts.length === 0) return `${name} finished their turn.`
+  const last = parts.pop()!
+  return `${name} ${parts.length ? parts.join(', ') + ' and ' : ''}${last}.`
 }
 
 const styles = StyleSheet.create({
@@ -278,4 +377,13 @@ const styles = StyleSheet.create({
   handoff: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 },
   handoffTitle: { fontSize: 28, fontWeight: '800', color: colors.text },
   handoffSub: { fontSize: 15, color: colors.textMuted, textAlign: 'center', lineHeight: 22 },
+  tally: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch', gap: 8, backgroundColor: colors.surface, borderRadius: 12, borderWidth: 1, borderColor: colors.border, paddingVertical: 8, marginTop: 4 },
+  tallyCell: { alignItems: 'center', minWidth: 70 },
+  tallyLabel: { fontSize: 11, fontWeight: '700', color: colors.textMuted, textTransform: 'uppercase' },
+  tallyValue: { fontSize: 20, fontWeight: '800', color: colors.text },
+  tallyOp: { fontSize: 20, fontWeight: '800', color: colors.textMuted },
+  popupBackdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  popup: { backgroundColor: colors.accent, borderRadius: 20, paddingVertical: 20, paddingHorizontal: 24, alignItems: 'center', gap: 6, maxWidth: 340, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 12, elevation: 10 },
+  popupText: { color: '#fff', fontSize: 15, textAlign: 'center', lineHeight: 21 },
+  popupTitle: { color: '#fff', fontSize: 24, fontWeight: '800' },
 })

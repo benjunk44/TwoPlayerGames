@@ -57,6 +57,7 @@ export interface RummyState {
   turnNumber: number // increments when the turn passes (used to show the pass-the-phone screen)
   phase: 'draw' | 'play'
   mustMeld: string | null // deepest card taken from the discard pile, must be melded this turn
+  justDrawn?: string[] | null // the card(s) the player to move drew this turn (highlighted in their hand)
   round: number
   dealer: PlayerIndex
   totals: [number, number]
@@ -112,6 +113,7 @@ function deal(state: RummyState, rng: Rng): void {
   state.deck = deck
   state.melds = []
   state.mustMeld = null
+  state.justDrawn = null
   state.phase = 'draw'
   state.turn = state.dealer === 0 ? 1 : 0 // the non-dealer starts
 }
@@ -317,7 +319,9 @@ export function applyRummyMove(state: RummyState, player: PlayerIndex, move: Rum
       if (state.phase !== 'draw') return { ok: false, error: 'You already drew this turn.' }
       if (move.from === 'stock') {
         if (next.deck.length === 0) return { ok: false, error: 'The stock is empty.' }
-        hand.push(next.deck.pop()!)
+        const card = next.deck.pop()!
+        hand.push(card)
+        next.justDrawn = [card]
         next.history.push({ player, type: 'draw', from: 'stock' })
       } else {
         const i = move.index
@@ -328,6 +332,7 @@ export function applyRummyMove(state: RummyState, player: PlayerIndex, move: Rum
         }
         next.discard.splice(i)
         hand.push(...taken)
+        next.justDrawn = taken
         if (taken.length > 1) next.mustMeld = taken[0]
         next.history.push({ player, type: 'draw', from: 'discard', cards: taken })
       }
@@ -367,6 +372,7 @@ export function applyRummyMove(state: RummyState, player: PlayerIndex, move: Rum
       const left = removeFromHand(hand, [move.card])
       if (!left) return { ok: false, error: "That card isn't in your hand." }
       next.hands[player] = left
+      next.justDrawn = null
       next.discard.push(move.card)
       next.history.push({ player, type: 'discard', cards: [move.card] })
       if (left.length === 0) {
