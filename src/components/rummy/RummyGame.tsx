@@ -290,7 +290,7 @@ export default function RummyGame({ game, me, onMove, onRematch }: Props) {
         cards={hand}
         cardWidth={CARD_W * 1.15}
         maxWidth={520}
-        render={(c) => <PlayingCard card={c} scale={1.15} selected={selected.includes(c)} highlight={c === state.mustMeld} drawn={myTurn && !!state.justDrawn?.includes(c)} onPress={() => toggle(c)} />}
+        render={(c) => <PlayingCard card={c} scale={1.15} selected={selected.includes(c)} mustPlay={myTurn && c === state.mustMeld} drawn={myTurn && !!state.justDrawn?.includes(c)} onPress={() => toggle(c)} />}
       />
       <Text style={styles.opponentNote}>{names[opponent]} holds {state.hands[opponent].length} cards.</Text>
 

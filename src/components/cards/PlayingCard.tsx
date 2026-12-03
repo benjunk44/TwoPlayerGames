@@ -17,6 +17,7 @@ export function PlayingCard({
   selected,
   highlight,
   drawn,
+  mustPlay,
   onPress,
 }: {
   card: string
@@ -25,6 +26,8 @@ export function PlayingCard({
   highlight?: boolean
   /** Just drawn this turn: shown with a yellow face. */
   drawn?: boolean
+  /** Must be melded this turn (taken from deep in the discard pile): shown green. */
+  mustPlay?: boolean
   onPress?: () => void
 }) {
   const w = CARD_W * scale
@@ -41,7 +44,8 @@ export function PlayingCard({
       style={[
         styles.card,
         { width: w, height: h, borderRadius: 6 * scale },
-        drawn && styles.drawn,
+        drawn && !mustPlay && styles.drawn,
+        mustPlay && styles.mustPlay,
         selected && styles.selected,
         highlight && styles.highlight,
       ]}
@@ -105,6 +109,7 @@ const styles = StyleSheet.create({
   selected: { transform: [{ translateY: -10 }], borderColor: colors.accent, borderWidth: 2 },
   highlight: { borderColor: '#F2B705', borderWidth: 2 },
   drawn: { backgroundColor: '#FFF1A8', borderColor: '#E0A800', borderWidth: 2.5 },
+  mustPlay: { backgroundColor: '#C9F2D3', borderColor: '#1E9A4B', borderWidth: 3 },
   corner: { fontWeight: '800', lineHeight: undefined },
   cornerSuit: { fontWeight: '700', marginTop: -3 },
   center: { position: 'absolute', right: 4, bottom: 2 },
