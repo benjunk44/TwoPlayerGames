@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ActivityIndicator, Pressable, Share, StyleSheet, Text, View } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
 import Screen, { Button } from '../../src/components/Screen'
+import InfoButton from '../../src/components/InfoButton'
 import WordGame from '../../src/components/word/WordGame'
 import CheckersGame from '../../src/components/checkers/CheckersGame'
 import FourGame from '../../src/components/four/FourGame'
@@ -14,8 +15,10 @@ import { useAuth } from '../../src/lib/AuthContext'
 import { acceptInvite, cancelGame, createOnlineRematch, submitOnlineMove, type Game } from '../../src/lib/games'
 import { createLocalRematch, submitLocalMove } from '../../src/lib/localGames'
 import { useGame } from '../../src/lib/useGames'
+import { hardReload } from '../../src/lib/connection'
 import { useWordTheme } from '../../src/lib/WordThemeContext'
 import { colors } from '../../src/lib/theme'
+import { PAGE_INFO } from '../../src/lib/pageInfo'
 
 export default function GameScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
@@ -65,14 +68,7 @@ export default function GameScreen() {
     <Screen
       right={
         <View style={styles.topActions}>
-          <Pressable
-            onPress={() => router.push(`/rules/${game.kind}`)}
-            hitSlop={10}
-            accessibilityLabel="how to play"
-            style={[styles.info, game.kind === 'word' && { borderColor: theme.accent }]}
-          >
-            <Text style={[styles.infoText, game.kind === 'word' && { color: theme.accent }]}>i</Text>
-          </Pressable>
+          <InfoButton onPress={() => router.push(`/rules/${game.kind}`)} tint={game.kind === 'word' ? theme.accent : undefined} />
           <RefreshButton onRefresh={refresh} tint={game.kind === 'word' ? theme.accent : undefined} />
         </View>
       }
@@ -115,6 +111,8 @@ function RefreshButton({ onRefresh, tint }: { onRefresh: () => Promise<void>; ti
       await onRefresh()
       setState('done')
     } catch {
+      // The connection is stuck: reload the app, which always gets the latest state.
+      if (hardReload()) return
       setState('failed')
     }
     setTimeout(() => setState('idle'), 1500)
@@ -144,7 +142,7 @@ function InvitePending({ game, uid }: { game: Game; uid?: string }) {
     }
   }
   return (
-    <Screen title={invitee ? 'Game invitation' : 'Invitation sent'} back>
+    <Screen title={invitee ? 'Game invitation' : 'Invitation sent'} back info={PAGE_INFO.invite}>
       <Text style={styles.muted}>
         {invitee
           ? `${game.playerNames[0]} invited you to play ${GAMES[game.kind].name}.`
@@ -166,7 +164,7 @@ function InvitePending({ game, uid }: { game: Game; uid?: string }) {
 function WaitingRoom({ game }: { game: Game }) {
   const code = game.inviteCode ?? ''
   return (
-    <Screen title="Waiting for opponent" back>
+    <Screen title="Waiting for opponent" back info={PAGE_INFO.waiting}>
       <Text style={styles.muted}>Send this code to your opponent. They open the app, tap “Join with a code”, and enter it.</Text>
       <View style={styles.codeBox}>
         <Text style={styles.code}>{code}</Text>

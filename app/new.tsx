@@ -11,6 +11,7 @@ import { useFriends } from '../src/lib/useFriends'
 import { useMyGames } from '../src/lib/useGames'
 import { createLocalGame } from '../src/lib/localGames'
 import { colors } from '../src/lib/theme'
+import { PAGE_INFO } from '../src/lib/pageInfo'
 
 export default function NewGame() {
   const params = useLocalSearchParams<{ mode?: string; kind?: string }>()
@@ -58,7 +59,7 @@ export default function NewGame() {
   }
 
   return (
-    <Screen title={`New ${info.name} game`} back>
+    <Screen title={`New ${info.name} game`} back info={online ? PAGE_INFO.newOnline : PAGE_INFO.newLocal}>
       {online ? (
         <View style={{ gap: 10 }}>
           <Text style={styles.note}>Who goes first is a coin flip. Invite a friend below, or get a code to send.</Text>

@@ -4,6 +4,9 @@ import { ActivityIndicator, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { AuthProvider, useAuth } from '../src/lib/AuthContext'
 import { WordThemeProvider } from '../src/lib/WordThemeContext'
+import { MyGamesProvider } from '../src/lib/useGames'
+import TurnWatcher from '../src/components/TurnWatcher'
+import InstallPrompt from '../src/components/InstallPrompt'
 import { colors } from '../src/lib/theme'
 
 function RootNavigator() {
@@ -15,17 +18,25 @@ function RootNavigator() {
       </View>
     )
   }
-  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
+  return (
+    <>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
+      <TurnWatcher />
+      <InstallPrompt />
+    </>
+  )
 }
 
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <WordThemeProvider>
-          <StatusBar style="dark" />
-          <RootNavigator />
-        </WordThemeProvider>
+        <MyGamesProvider>
+          <WordThemeProvider>
+            <StatusBar style="dark" />
+            <RootNavigator />
+          </WordThemeProvider>
+        </MyGamesProvider>
       </AuthProvider>
     </SafeAreaProvider>
   )

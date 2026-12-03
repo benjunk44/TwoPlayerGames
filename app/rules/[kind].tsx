@@ -4,6 +4,7 @@ import Screen from '../../src/components/Screen'
 import Guide from '../../src/components/Guides'
 import { GAMES, isGameKind } from '../../src/games'
 import { colors } from '../../src/lib/theme'
+import { PAGE_INFO } from '../../src/lib/pageInfo'
 
 export default function Rules() {
   const { kind } = useLocalSearchParams<{ kind: string }>()
@@ -15,7 +16,7 @@ export default function Rules() {
     )
   }
   return (
-    <Screen title={`How to play ${GAMES[kind].name}`} back>
+    <Screen title={`How to play ${GAMES[kind].name}`} back info={PAGE_INFO.rules}>
       <Guide kind={kind} />
     </Screen>
   )

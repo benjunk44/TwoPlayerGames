@@ -5,6 +5,7 @@ import Screen, { Button } from '../src/components/Screen'
 import TextField from '../src/components/TextField'
 import { friendlyAuthError, signIn, signUp } from '../src/lib/auth'
 import { colors } from '../src/lib/theme'
+import { PAGE_INFO } from '../src/lib/pageInfo'
 
 export default function SignIn() {
   const [creating, setCreating] = useState(false)
@@ -31,7 +32,7 @@ export default function SignIn() {
   }
 
   return (
-    <Screen title={creating ? 'Create account' : 'Sign in'} back>
+    <Screen title={creating ? 'Create account' : 'Sign in'} back info={PAGE_INFO.signIn}>
       <Text style={styles.sub}>You each need an account so the app knows whose turn it is.</Text>
       <View style={styles.form}>
         {creating && (

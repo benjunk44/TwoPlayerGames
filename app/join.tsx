@@ -6,6 +6,7 @@ import TextField from '../src/components/TextField'
 import { useAuth } from '../src/lib/AuthContext'
 import { joinGameByCode } from '../src/lib/games'
 import { colors } from '../src/lib/theme'
+import { PAGE_INFO } from '../src/lib/pageInfo'
 
 export default function Join() {
   const { user } = useAuth()
@@ -27,7 +28,7 @@ export default function Join() {
   }
 
   return (
-    <Screen title="Join a game" back>
+    <Screen title="Join a game" back info={PAGE_INFO.join}>
       <Text style={styles.sub}>Enter the 6-letter code your opponent sent you.</Text>
       <TextField
         label="Invite code"

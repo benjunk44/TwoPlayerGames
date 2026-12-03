@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useAuth } from './AuthContext'
 import { fetchOnlineGame, isLocalId, subscribeMyOnlineGames, subscribeOnlineGame, type Game } from './games'
 import { getLocalGame, listLocalGames, subscribeLocal } from './localGames'
+import { reconnectOnResume, resetConnection, withTimeout } from './connection'
 
 export function useGame(id: string): {
   game: Game | null
@@ -53,7 +54,9 @@ export function useGame(id: string): {
       setGame(await getLocalGame(id))
       return
     }
-    const fresh = await fetchOnlineGame(id)
+    // Restart the live connection, then read straight from the server (give up after 6 s).
+    await withTimeout(resetConnection(), 4000).catch(() => {})
+    const fresh = await withTimeout(fetchOnlineGame(id), 6000)
     setGame((current) => (fresh && current && fresh.version < current.version ? current : fresh))
     setError(null)
     setConnection((n) => n + 1)
@@ -63,11 +66,23 @@ export function useGame(id: string): {
 }
 
 /** All of this user's games: online ones (if signed in) plus pass-and-play ones on this phone. */
-export function useMyGames(): { games: Game[]; error: string | null } {
+export function useMyGames(): { games: Game[]; error: string | null; onlineLoaded: boolean } {
+  return useContext(MyGamesContext)
+}
+
+const MyGamesContext = createContext<{ games: Game[]; error: string | null; onlineLoaded: boolean }>({
+  games: [],
+  error: null,
+  onlineLoaded: false,
+})
+
+/** One shared live list of the user's games for the whole app (mounted at the root). */
+export function MyGamesProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth()
   const [online, setOnline] = useState<Game[]>([])
   const [local, setLocal] = useState<Game[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [onlineLoaded, setOnlineLoaded] = useState(false) // first snapshot of online games received
 
   useEffect(() => {
     const refresh = () => listLocalGames().then(setLocal)
@@ -76,13 +91,26 @@ export function useMyGames(): { games: Game[]; error: string | null } {
   }, [])
 
   useEffect(() => {
+    setOnlineLoaded(false)
     if (!user) {
       setOnline([])
       return
     }
-    return subscribeMyOnlineGames(user.uid, setOnline, (e) => setError(e.message))
+    return subscribeMyOnlineGames(
+      user.uid,
+      (g) => {
+        setOnline(g)
+        setOnlineLoaded(true)
+      },
+      (e) => setError(e.message),
+    )
   }, [user])
 
-  const games = [...online, ...local].sort((a, b) => b.updatedAt - a.updatedAt)
-  return { games, error }
+  useEffect(() => reconnectOnResume(), [])
+
+  const value = useMemo(
+    () => ({ games: [...online, ...local].sort((a, b) => b.updatedAt - a.updatedAt), error, onlineLoaded }),
+    [online, local, error, onlineLoaded],
+  )
+  return createElement(MyGamesContext.Provider, { value }, children)
 }

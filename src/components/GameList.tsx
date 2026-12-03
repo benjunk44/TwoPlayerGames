@@ -1,36 +1,89 @@
+import { useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { router } from 'expo-router'
 import { GAMES } from '../games'
 import { isYourTurn, type Game } from '../lib/games'
 import { colors } from '../lib/theme'
 
-/** Groups games into Your turn / Waiting on them / Finished. */
-export default function GameSections({ games, uid, showGameName }: { games: Game[]; uid?: string; showGameName?: boolean }) {
-  const yourTurn = games.filter((g) => isYourTurn(g, uid))
-  const theirTurn = games.filter((g) => g.status !== 'finished' && !isYourTurn(g, uid))
-  const finished = games.filter((g) => g.status === 'finished').slice(0, 10)
+// Which sections are collapsed, remembered while the app is open.
+const collapsed = new Set<string>()
+
+/**
+ * Groups games into Your turn / Waiting on them / (extra sections) / Finished.
+ * `extra` sections (e.g. Invitations) go just before Finished.
+ */
+export default function GameSections({
+  games,
+  uid,
+  showGameName,
+  extra,
+}: {
+  games: Game[]
+  uid?: string
+  showGameName?: boolean
+  extra?: { id: string; title: string; count: number; content: ReactNode }[]
+}) {
+  const active = games.filter((g) => g.status !== 'invited')
+  const yourTurn = active.filter((g) => isYourTurn(g, uid))
+  const theirTurn = active.filter((g) => g.status !== 'finished' && !isYourTurn(g, uid))
+  const finished = active.filter((g) => g.status === 'finished').slice(0, 20)
+  const rows = (list: Game[]) => list.map((g) => <GameRow key={g.id} game={g} uid={uid} showGameName={showGameName} />)
   return (
     <>
-      <Section title="Your turn" games={yourTurn} uid={uid} showGameName={showGameName} />
-      <Section title="Waiting on them" games={theirTurn} uid={uid} showGameName={showGameName} />
-      <Section title="Finished" games={finished} uid={uid} showGameName={showGameName} />
+      <Section id="your-turn" title="Your turn" count={yourTurn.length} highlight>
+        {rows(yourTurn)}
+      </Section>
+      <Section id="waiting" title="Waiting on them" count={theirTurn.length}>
+        {rows(theirTurn)}
+      </Section>
+      {extra?.map((x) => (
+        <Section key={x.id} id={x.id} title={x.title} count={x.count} highlight={x.id === 'invitations'}>
+          {x.content}
+        </Section>
+      ))}
+      <Section id="finished" title="Finished" count={finished.length}>
+        {rows(finished)}
+      </Section>
     </>
   )
 }
 
-function Section({ title, games, uid, showGameName }: { title: string; games: Game[]; uid?: string; showGameName?: boolean }) {
-  if (games.length === 0) return null
+/** A collapsible list section with a count bubble. Hidden when empty. */
+export function Section({
+  id,
+  title,
+  count,
+  highlight,
+  children,
+}: {
+  id: string
+  title: string
+  count: number
+  highlight?: boolean
+  children: ReactNode
+}) {
+  const [open, setOpen] = useState(!collapsed.has(id))
+  if (count === 0) return null
+  const toggle = () => {
+    if (open) collapsed.add(id)
+    else collapsed.delete(id)
+    setOpen(!open)
+  }
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
-      {games.map((g) => (
-        <GameRow key={g.id} game={g} uid={uid} showGameName={showGameName} />
-      ))}
+      <Pressable style={styles.sectionHeader} onPress={toggle} accessibilityLabel={`${title} section`}>
+        <Text style={styles.sectionTitle}>{title}</Text>
+        <View style={[styles.count, highlight && styles.countHot]}>
+          <Text style={[styles.countText, highlight && { color: '#fff' }]}>{count}</Text>
+        </View>
+        <Text style={styles.caret}>{open ? '▾' : '▸'}</Text>
+      </Pressable>
+      {open && children}
     </View>
   )
 }
 
-function GameRow({ game, uid, showGameName }: { game: Game; uid?: string; showGameName?: boolean }) {
+export function GameRow({ game, uid, showGameName }: { game: Game; uid?: string; showGameName?: boolean }) {
   const info = GAMES[game.kind]
   const me = game.mode === 'online' ? (Math.max(0, game.playerUids.indexOf(uid ?? '')) as 0 | 1) : 0
   const them = me === 0 ? 1 : 0
@@ -56,6 +109,11 @@ function GameRow({ game, uid, showGameName }: { game: Game; uid?: string; showGa
 
 const styles = StyleSheet.create({
   section: { gap: 8 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 2 },
+  count: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  countHot: { backgroundColor: '#D93025' },
+  countText: { fontSize: 12, fontWeight: '800', color: colors.text },
+  caret: { marginLeft: 'auto', fontSize: 16, color: colors.textMuted },
   sectionTitle: { fontSize: 13, fontWeight: '700', color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5 },
   row: { backgroundColor: colors.surface, borderRadius: 12, padding: 14, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.border },
   rowTitle: { fontSize: 16, fontWeight: '700', color: colors.text },

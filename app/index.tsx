@@ -4,6 +4,8 @@ import { router } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import GameArt from '../src/components/GameArt'
 import GameSections from '../src/components/GameList'
+import InfoButton, { type PageInfo } from '../src/components/InfoButton'
+import { PAGE_INFO } from '../src/lib/pageInfo'
 import PushCard from '../src/components/PushCard'
 import TextField from '../src/components/TextField'
 import { Button } from '../src/components/Screen'
@@ -127,7 +129,10 @@ function NewGameTab({ signedIn }: { signedIn: boolean }) {
   return (
     <>
       <View style={styles.hero}>
-        <Text style={styles.title}>Two Player Games</Text>
+        <View style={styles.pageTitleRow}>
+          <Text style={styles.title}>Two Player Games</Text>
+          <InfoButton info={PAGE_INFO.newGame} />
+        </View>
         <Text style={styles.subtitle}>Pick a game</Text>
       </View>
       <View style={styles.grid}>
@@ -185,52 +190,57 @@ function CurrentTab({
     }
   }
 
+  const invitations = (
+    <>
+      {incoming.map((g) => (
+        <View key={g.id} style={[styles.row, styles.inviteRow]}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.rowTitle}>{g.playerNames[0]} invited you</Text>
+            <Text style={styles.rowDetail}>{GAMES[g.kind].name}</Text>
+          </View>
+          <Pressable onPress={() => run(g.id, () => cancelGame(g.id))} disabled={!!busy} style={styles.smallButton}>
+            <Text style={styles.smallButtonText}>Decline</Text>
+          </Pressable>
+          <Pressable onPress={() => run(g.id, () => onAccept(g))} disabled={!!busy} style={[styles.smallButton, styles.smallPrimary]}>
+            <Text style={[styles.smallButtonText, { color: '#fff' }]}>{busy === g.id ? '…' : 'Accept'}</Text>
+          </Pressable>
+        </View>
+      ))}
+      {outgoing.map((g) => (
+        <View key={g.id} style={styles.row}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.rowTitle}>Waiting for {g.playerNames[1]} to accept</Text>
+            <Text style={styles.rowDetail}>{GAMES[g.kind].name} · invite you sent</Text>
+          </View>
+          <Pressable onPress={() => run(g.id, () => cancelGame(g.id))} disabled={!!busy} style={styles.smallButton}>
+            <Text style={styles.smallButtonText}>Cancel</Text>
+          </Pressable>
+        </View>
+      ))}
+    </>
+  )
+
   return (
     <>
-      <Text style={styles.pageTitle}>Current Games</Text>
+      <PageTitle title="Current Games" info={PAGE_INFO.current} />
       {error && <Text style={styles.error}>{error}</Text>}
-
-      {incoming.length > 0 && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Invitations</Text>
-          {incoming.map((g) => (
-            <View key={g.id} style={[styles.row, styles.inviteRow]}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.rowTitle}>{g.playerNames[0]} invited you</Text>
-                <Text style={styles.rowDetail}>{GAMES[g.kind].name}</Text>
-              </View>
-              <Pressable onPress={() => run(g.id, () => cancelGame(g.id))} disabled={!!busy} style={styles.smallButton}>
-                <Text style={styles.smallButtonText}>Decline</Text>
-              </Pressable>
-              <Pressable onPress={() => run(g.id, () => onAccept(g))} disabled={!!busy} style={[styles.smallButton, styles.smallPrimary]}>
-                <Text style={[styles.smallButtonText, { color: '#fff' }]}>{busy === g.id ? '…' : 'Accept'}</Text>
-              </Pressable>
-            </View>
-          ))}
-        </View>
-      )}
-
-      <GameSections games={rest} uid={uid} showGameName />
-
-      {outgoing.length > 0 && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Invites you sent</Text>
-          {outgoing.map((g) => (
-            <View key={g.id} style={styles.row}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.rowTitle}>Waiting for {g.playerNames[1]}</Text>
-                <Text style={styles.rowDetail}>{GAMES[g.kind].name} · not accepted yet</Text>
-              </View>
-              <Pressable onPress={() => run(g.id, () => cancelGame(g.id))} disabled={!!busy} style={styles.smallButton}>
-                <Text style={styles.smallButtonText}>Cancel</Text>
-              </Pressable>
-            </View>
-          ))}
-        </View>
-      )}
-
+      <GameSections
+        games={rest}
+        uid={uid}
+        showGameName
+        extra={[{ id: 'invitations', title: 'Invitations', count: incoming.length + outgoing.length, content: invitations }]}
+      />
       {games.length === 0 && <Text style={styles.empty}>No games yet — start one from the New Game tab.</Text>}
     </>
+  )
+}
+
+function PageTitle({ title, info }: { title: string; info: PageInfo }) {
+  return (
+    <View style={styles.pageTitleRow}>
+      <Text style={styles.pageTitle}>{title}</Text>
+      <InfoButton info={info} />
+    </View>
   )
 }
 
@@ -247,7 +257,7 @@ function FriendsTab({ games, profile }: { games: Game[]; profile: Profile | null
   if (!user) {
     return (
       <>
-        <Text style={styles.pageTitle}>Friends</Text>
+        <PageTitle title="Friends" info={PAGE_INFO.friends} />
         <Text style={styles.muted}>Sign in to add friends, invite them to games, and see your records.</Text>
         {isFirebaseConfigured && <Button label="Sign in" onPress={() => router.push('/sign-in')} />}
       </>
@@ -275,7 +285,7 @@ function FriendsTab({ games, profile }: { games: Game[]; profile: Profile | null
 
   return (
     <>
-      <Text style={styles.pageTitle}>Friends</Text>
+      <PageTitle title="Friends" info={PAGE_INFO.friends} />
 
       <View style={styles.codeCard}>
         <View style={{ flex: 1 }}>
@@ -390,9 +400,10 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: 20, paddingBottom: 32, gap: 16, maxWidth: 560, width: '100%', alignSelf: 'center' },
   hero: { paddingTop: 8, gap: 2 },
-  title: { fontSize: 32, fontWeight: '800', color: colors.text },
+  title: { fontSize: 32, fontWeight: '800', color: colors.text, flexShrink: 1 },
   subtitle: { fontSize: 16, color: colors.textMuted },
-  pageTitle: { fontSize: 28, fontWeight: '800', color: colors.text, paddingTop: 8 },
+  pageTitle: { fontSize: 28, fontWeight: '800', color: colors.text },
+  pageTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 8, gap: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   gridCard: {
     width: '47.5%',

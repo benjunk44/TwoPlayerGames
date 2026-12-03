@@ -7,6 +7,7 @@ import { useAuth } from '../../src/lib/AuthContext'
 import { isFirebaseConfigured } from '../../src/lib/firebaseConfig'
 import { useMyGames } from '../../src/lib/useGames'
 import { colors } from '../../src/lib/theme'
+import { PAGE_INFO } from '../../src/lib/pageInfo'
 
 export default function GameHub() {
   const { kind } = useLocalSearchParams<{ kind: string }>()
@@ -24,7 +25,7 @@ export default function GameHub() {
   const mine = games.filter((g) => g.kind === kind)
 
   return (
-    <Screen title={info.name} back>
+    <Screen title={info.name} back info={PAGE_INFO.hub}>
       <Text style={styles.muted}>{info.tagline}</Text>
       <View style={styles.actions}>
         {user ? (
