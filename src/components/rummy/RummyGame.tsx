@@ -173,7 +173,7 @@ export default function RummyGame({ game, me, onMove, onRematch }: Props) {
         <View style={{ flexDirection: 'row' }}>
           {m.cards.map((c, i) => (
             <View key={c.card} style={{ marginLeft: i === 0 ? 0 : -CARD_W * 0.62 * 0.45 }}>
-              <PlayingCard card={c.card} scale={0.62} />
+              <PlayingCard card={c.card} scale={0.62} mustPlay={c.turn === state.turnNumber} drawn={c.turn === state.turnNumber - 1} />
             </View>
           ))}
         </View>
@@ -217,7 +217,17 @@ export default function RummyGame({ game, me, onMove, onRematch }: Props) {
       )}
 
       {/* Table */}
-      <Text style={styles.label}>Table{state.melds.length === 0 ? ' — no melds yet' : ''}</Text>
+      <View style={styles.tableHeader}>
+        <Text style={styles.label}>Table{state.melds.length === 0 ? ' — no melds yet' : ''}</Text>
+        {state.melds.length > 0 && (
+          <View style={styles.legend}>
+            <View style={[styles.swatch, { backgroundColor: '#C9F2D3', borderColor: '#1E9A4B' }]} />
+            <Text style={styles.legendText}>this turn</Text>
+            <View style={[styles.swatch, { backgroundColor: '#FFF1A8', borderColor: '#E0A800' }]} />
+            <Text style={styles.legendText}>last turn</Text>
+          </View>
+        )}
+      </View>
       <View style={styles.melds}>{state.melds.map(meldRow)}</View>
 
       {/* Stock and discard pile */}
@@ -375,6 +385,10 @@ function describeTurn(history: RummyRecord[], player: PlayerIndex, name: string)
 
 const styles = StyleSheet.create({
   label: { alignSelf: 'flex-start', fontSize: 13, fontWeight: '700', color: colors.textMuted },
+  tableHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', alignSelf: 'stretch' },
+  legend: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  swatch: { width: 12, height: 12, borderRadius: 3, borderWidth: 1.5 },
+  legendText: { fontSize: 12, color: colors.textMuted, marginRight: 4 },
   melds: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignSelf: 'stretch' },
   meld: { padding: 4, borderRadius: 8, borderWidth: 2, borderColor: 'transparent', backgroundColor: 'rgba(47,125,109,0.08)' },
   meldTarget: { borderColor: colors.accent, backgroundColor: colors.accentSoft },

@@ -14,6 +14,7 @@ export interface MeldCard {
   card: string
   owner: PlayerIndex // who laid it down (scores its points)
   rank: number // position: 1-14 for runs (ace low = 1, ace high = 14), the set's rank for sets
+  turn?: number // turnNumber when it was laid down (for highlighting recent plays)
 }
 
 export interface Meld {
@@ -380,7 +381,7 @@ export function applyRummyMove(state: RummyState, player: PlayerIndex, move: Rum
         if (!arranged) return { ok: false, error: "Those cards don't fit on that meld." }
         meld = target
       }
-      for (const { card, rank } of arranged.cards) meld.cards.push({ card, owner: player, rank })
+      for (const { card, rank } of arranged.cards) meld.cards.push({ card, owner: player, rank, turn: next.turnNumber })
       if (meld.kind === 'run') meld.cards.sort((a, b) => a.rank - b.rank)
       next.hands[player] = left
       const cleared = next.mustMeld && move.cards.includes(next.mustMeld) ? next.mustMeld : undefined

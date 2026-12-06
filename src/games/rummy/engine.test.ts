@@ -222,3 +222,18 @@ describe('undo', () => {
     expect(applyRummyMove(s, 1, { type: 'undo' }).ok).toBe(false)
   })
 })
+
+describe('turn stamps', () => {
+  it('records the turn each meld card was laid down', () => {
+    const s = run(custom(['7S', '7H', '7D', 'KC', '2D'], ['7C', '3H', '4H']), [
+      [0, { type: 'draw', from: 'stock' }],
+      [0, { type: 'meld', cards: ['7S', '7H', '7D'] }],
+      [0, { type: 'discard', card: 'KC' }],
+      [1, { type: 'draw', from: 'stock' }],
+      [1, { type: 'layoff', meldId: 1, cards: ['7C'] }],
+    ])
+    const turns = Object.fromEntries(s.melds[0].cards.map((c) => [c.card, c.turn]))
+    expect(turns['7S']).toBe(s.turnNumber - 1)
+    expect(turns['7C']).toBe(s.turnNumber)
+  })
+})
