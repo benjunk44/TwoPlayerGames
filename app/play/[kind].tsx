@@ -41,6 +41,9 @@ export default function GameHub() {
           />
         )}
         <Button label="Play on this phone" variant="secondary" onPress={() => router.push(`/new?kind=${kind}&mode=local`)} />
+        {kind === 'checkers' && (
+          <Button label="🤖 Play the computer" variant="secondary" onPress={() => router.push(`/new?kind=${kind}&mode=computer`)} />
+        )}
         <Button label="How to play" variant="secondary" onPress={() => router.push(`/rules/${kind}`)} />
       </View>
       {error && <Text style={styles.error}>{error}</Text>}

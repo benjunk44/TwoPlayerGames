@@ -9,7 +9,8 @@ import { useAuth } from '../src/lib/AuthContext'
 import { createInviteGame, createOnlineGame } from '../src/lib/games'
 import { useFriends } from '../src/lib/useFriends'
 import { useMyGames } from '../src/lib/useGames'
-import { createLocalGame } from '../src/lib/localGames'
+import { createComputerGame, createLocalGame } from '../src/lib/localGames'
+import { AI_LEVELS, type AiLevel } from '../src/games/checkers/ai'
 import { colors } from '../src/lib/theme'
 import { PAGE_INFO } from '../src/lib/pageInfo'
 
@@ -17,12 +18,14 @@ export default function NewGame() {
   const params = useLocalSearchParams<{ mode?: string; kind?: string }>()
   const kind = isGameKind(params.kind) ? params.kind : 'word'
   const online = params.mode === 'online'
+  const computer = params.mode === 'computer'
   const info = GAMES[kind]
   const { user } = useAuth()
   const [p1, setP1] = useState('')
   const [p2, setP2] = useState('')
   const [goSize, setGoSize] = useState<number>(9)
   const [rounds, setRounds] = useState<number>(3)
+  const [level, setLevel] = useState<AiLevel>(3)
   const [rules, setRules] = useState<'traditional' | 'callie'>('traditional')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -48,6 +51,11 @@ export default function NewGame() {
     setError(null)
     try {
       const options_ = options()
+      if (computer) {
+        const id = await createComputerGame(p1.trim(), kind, level)
+        router.replace(`/game/${id}`)
+        return
+      }
       const id = online
         ? await createOnlineGame(user!, kind, options_)
         : await createLocalGame([p1.trim() || 'Player 1', p2.trim() || 'Player 2'], kind, options_)
@@ -59,10 +67,25 @@ export default function NewGame() {
   }
 
   return (
-    <Screen title={`New ${info.name} game`} back info={online ? PAGE_INFO.newOnline : PAGE_INFO.newLocal}>
+    <Screen title={computer ? `${info.name} vs computer` : `New ${info.name} game`} back info={online ? PAGE_INFO.newOnline : computer ? PAGE_INFO.computer : PAGE_INFO.newLocal}>
       {online ? (
         <View style={{ gap: 10 }}>
           <Text style={styles.note}>Who goes first is a coin flip. Invite a friend below, or get a code to send.</Text>
+        </View>
+      ) : computer ? (
+        <View style={{ gap: 12 }}>
+          <Text style={styles.note}>You play Red against the computer. Who goes first is a coin flip.</Text>
+          <TextField label="Your name (optional)" value={p1} onChangeText={setP1} placeholder="You" autoCapitalize="words" />
+          <Text style={styles.label}>Difficulty</Text>
+          {([1, 2, 3, 4, 5] as AiLevel[]).map((n) => (
+            <Pressable key={n} onPress={() => setLevel(n)} style={[styles.levelRow, level === n && styles.sizeOn]} accessibilityLabel={`level ${n}`}>
+              <Text style={[styles.levelNum, level === n && { color: '#fff' }]}>{n}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.sizeText, { fontSize: 16 }, level === n && { color: '#fff' }]}>{AI_LEVELS[n].name}</Text>
+                <Text style={[styles.sizeSub, { fontSize: 12 }, level === n && { color: '#fff' }]}>{AI_LEVELS[n].description}</Text>
+              </View>
+            </Pressable>
+          ))}
         </View>
       ) : (
         <View style={{ gap: 12 }}>
@@ -150,6 +173,8 @@ const styles = StyleSheet.create({
   label: { color: colors.textMuted, fontSize: 13, fontWeight: '600' },
   sizes: { flexDirection: 'row', gap: 8 },
   size: { flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
+  levelRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 14 },
+  levelNum: { fontSize: 22, fontWeight: '800', color: colors.accent, width: 22, textAlign: 'center' },
   sizeOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   sizeText: { fontSize: 17, fontWeight: '800', color: colors.text },
   sizeSub: { fontSize: 11, color: colors.textMuted, marginTop: 2 },

@@ -50,7 +50,7 @@ export default function CheckersGame({ game, me, onMove, onRematch }: Props) {
   const prevCount = useNewMoves(game.id, state.history.length)
   const newest = prevCount !== null ? state.history[state.history.length - 1] : undefined
   const [toast] = useState(() =>
-    newest && me !== null && state.status === 'active' && state.turn === me && newest.player !== me ? describe(newest, names, me) + '.' : null,
+    !game.ai && newest && me !== null && state.status === 'active' && state.turn === me && newest.player !== me ? describe(newest, names, me) + '.' : null,
   )
   useEffect(() => {
     preloadSounds(['click', 'thud', 'crown', 'fanfare'])
@@ -128,7 +128,7 @@ export default function CheckersGame({ game, me, onMove, onRematch }: Props) {
   let message: string
   if (state.status === 'finished') message = finishedText(state, names)
   else if (error) message = error
-  else if (!myTurn) message = `Waiting for ${names[state.turn]}…`
+  else if (!myTurn) message = game.ai ? `${names[state.turn]} is thinking…` : `Waiting for ${names[state.turn]}…`
   else if (complete) message = 'Confirm your move, or undo.'
   else if (path.length > 1) message = 'Keep jumping — tap the next landing square.'
   else if (path.length === 1) message = mustJump ? 'Tap where to jump.' : 'Tap where to move.'
@@ -342,7 +342,7 @@ function finishedText(state: CheckersState, names: string[]): string {
   const winner = names[state.winner!]
   const loser = names[state.winner === 0 ? 1 : 0]
   if (state.endReason === 'resigned') return `${loser} resigned — ${winner} wins!`
-  return `${winner} wins! ${loser} has no moves left.`
+  return `${winner} wins! ${loser} ${loser === 'You' ? 'have' : 'has'} no moves left.`
 }
 
 const styles = StyleSheet.create({

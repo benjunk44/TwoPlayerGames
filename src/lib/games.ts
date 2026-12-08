@@ -35,6 +35,8 @@ export interface Game {
   version: number
   updatedAt: number
   rematchId?: string
+  /** Games against the computer (on this phone): which seat it plays and how well. */
+  ai?: { seat: PlayerIndex; level: 1 | 2 | 3 | 4 | 5 }
 }
 
 const NOT_CONFIGURED = "Online play isn't set up yet — Firebase hasn't been configured."

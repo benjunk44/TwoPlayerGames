@@ -2,6 +2,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { GAMES, type AnyMove } from '../games'
 import type { GameOptions } from '../games'
+import { AI_LEVELS } from '../games/checkers/ai'
 import { newLocalGame, optionsOf, type Game, type GameKind } from './games'
 
 const KEY = 'twoplayergames.localGames.v1'
@@ -50,6 +51,15 @@ export async function createLocalGame(names: [string, string], kind: GameKind, o
   return game.id
 }
 
+/** A game against the computer: you sit in seat 0, the computer in seat 1. */
+export async function createComputerGame(name: string, kind: GameKind, level: 1 | 2 | 3 | 4 | 5): Promise<string> {
+  const games = await load()
+  const game: Game = { ...newLocalGame([name || 'You', `Computer (${AI_LEVELS[level].name})`], kind), ai: { seat: 1, level } }
+  games[game.id] = game
+  await save()
+  return game.id
+}
+
 export async function submitLocalMove(id: string, move: AnyMove): Promise<void> {
   const games = await load()
   const game = games[id]
@@ -74,6 +84,7 @@ export async function createLocalRematch(id: string): Promise<string> {
   if (!game) throw new Error('Game not found.')
   if (game.rematchId && games[game.rematchId]) return game.rematchId
   const next = newLocalGame([game.playerNames[0], game.playerNames[1] ?? 'Player 2'], game.kind, optionsOf(game))
+  if (game.ai) next.ai = game.ai
   games[next.id] = next
   games[id] = { ...game, rematchId: next.id }
   await save()

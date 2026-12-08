@@ -57,6 +57,14 @@ export const PAGE_INFO = {
       'These games are saved on this phone only and don’t count toward online records.',
     ],
   },
+  computer: {
+    title: 'Play the computer',
+    lines: [
+      'Pick a difficulty from 1 (Beginner) to 5 (Expert).',
+      'You play on this phone; the computer takes its turns automatically.',
+      'Your record against each difficulty is shown in the Friends tab.',
+    ],
+  },
   join: {
     title: 'Join a game',
     lines: ['Type the 6-letter code your opponent sent you and tap Join.', 'You’ll go straight into the game once you join.'],

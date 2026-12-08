@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, Share, StyleSheet, Text, View } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
 import Screen, { Button } from '../../src/components/Screen'
@@ -11,6 +11,8 @@ import GoGame from '../../src/components/go/GoGame'
 import RummyGame from '../../src/components/rummy/RummyGame'
 import HighlandGame from '../../src/components/highland/HighlandGame'
 import { GAMES, type AnyMove, type PlayerIndex } from '../../src/games'
+import { chooseCheckersMove } from '../../src/games/checkers/ai'
+import type { CheckersState } from '../../src/games/checkers/engine'
 import { useAuth } from '../../src/lib/AuthContext'
 import { acceptInvite, cancelGame, createOnlineRematch, submitOnlineMove, type Game } from '../../src/lib/games'
 import { createLocalRematch, submitLocalMove } from '../../src/lib/localGames'
@@ -25,6 +27,20 @@ export default function GameScreen() {
   const { user } = useAuth()
   const { game, loading, error, refresh } = useGame(id)
   const { theme } = useWordTheme()
+
+  // Computer opponent: when it's the computer's turn, think for a moment, then move.
+  const aiToMove =
+    !!game?.ai && game.status === 'active' && game.kind === 'checkers' && game.state.turn === game.ai.seat ? game.version : null
+  useEffect(() => {
+    if (aiToMove === null || !game?.ai) return
+    const { seat, level } = game.ai
+    const t = setTimeout(() => {
+      const state = game.state as CheckersState
+      const path = chooseCheckersMove(state.board, seat, level)
+      if (path) void submitLocalMove(game.id, { type: 'move', path }).catch(() => {})
+    }, 650)
+    return () => clearTimeout(t)
+  }, [aiToMove]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) {
     return (
@@ -45,7 +61,8 @@ export default function GameScreen() {
   if (game.status === 'invited') return <InvitePending game={game} uid={user?.uid} />
 
   const local = game.mode === 'local'
-  const seat = local ? null : (game.playerUids.indexOf(user?.uid ?? '') as PlayerIndex | -1)
+  // Against the computer you always play your own seat; pass-and-play acts for whoever's turn it is.
+  const seat = game.ai ? ((game.ai.seat === 0 ? 1 : 0) as PlayerIndex) : local ? null : (game.playerUids.indexOf(user?.uid ?? '') as PlayerIndex | -1)
   if (seat === -1) {
     return (
       <Screen title="Not your game" back>

@@ -18,6 +18,7 @@ import { disablePush, setYourTurnCount } from '../src/lib/notifications'
 import { addFriendByCode, ensureProfile, type Profile } from '../src/lib/social'
 import { SCORING_KINDS, useFriends, type Friend } from '../src/lib/useFriends'
 import { useMyGames } from '../src/lib/useGames'
+import { AI_LEVELS, type AiLevel } from '../src/games/checkers/ai'
 import { isMuted, playSound, setMuted } from '../src/lib/sounds'
 import { colors } from '../src/lib/theme'
 
@@ -277,6 +278,7 @@ function FriendsTab({ games, profile }: { games: Game[]; profile: Profile | null
         <PageTitle title="Friends" info={PAGE_INFO.friends} />
         <Text style={styles.muted}>Sign in to add friends, invite them to games, and see your records.</Text>
         {isFirebaseConfigured && <Button label="Sign in" onPress={() => router.push('/sign-in')} />}
+        <ComputerRecords games={games} />
       </>
     )
   }
@@ -351,6 +353,8 @@ function FriendsTab({ games, profile }: { games: Game[]; profile: Profile | null
         </View>
       </View>
 
+      <ComputerRecords games={games} />
+
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Your friends</Text>
         {friends.length === 0 && <Text style={styles.muted}>Play someone online or add their friend code, and they'll appear here.</Text>}
@@ -368,6 +372,53 @@ function FriendsTab({ games, profile }: { games: Game[]; profile: Profile | null
         </Pressable>
       </View>
     </>
+  )
+}
+
+/** Your record against the computer, per game and difficulty (finished games, hidden ones included). */
+function ComputerRecords({ games }: { games: Game[] }) {
+  const rows = new Map<string, { kind: GameKind; level: number; w: number; l: number; t: number }>()
+  for (const g of games) {
+    if (!g.ai || g.status !== 'finished') continue
+    const key = `${g.kind}:${g.ai.level}`
+    const r = rows.get(key) ?? { kind: g.kind, level: g.ai.level, w: 0, l: 0, t: 0 }
+    const human = g.ai.seat === 0 ? 1 : 0
+    if (g.state.winner === null) r.t++
+    else if (g.state.winner === human) r.w++
+    else r.l++
+    rows.set(key, r)
+  }
+  const list = [...rows.values()].sort((a, b) => a.kind.localeCompare(b.kind) || a.level - b.level)
+  return (
+    <View style={styles.section}>
+      <Text style={styles.sectionTitle}>Vs the computer</Text>
+      {list.length === 0 ? (
+        <Text style={styles.muted}>No finished games against the computer yet — try Checkers → Play the computer.</Text>
+      ) : (
+        <View style={styles.statTable}>
+          <View style={styles.statRow}>
+            <Text style={[styles.statHead, { flex: 2.4, textAlign: 'left' }]}>Game · level</Text>
+            {['Won', 'Lost', 'Tied'].map((h) => (
+              <Text key={h} style={styles.statHead}>
+                {h}
+              </Text>
+            ))}
+          </View>
+          {list.map((r) => (
+            <View key={`${r.kind}${r.level}`} style={styles.statRow}>
+              <Text style={[styles.statCell, { flex: 2.4, textAlign: 'left' }]}>
+                {GAMES[r.kind].name} · {r.level} {AI_LEVELS[r.level as AiLevel].name}
+              </Text>
+              {[r.w, r.l, r.t].map((n, i) => (
+                <Text key={i} style={styles.statCell}>
+                  {n}
+                </Text>
+              ))}
+            </View>
+          ))}
+        </View>
+      )}
+    </View>
   )
 }
 
