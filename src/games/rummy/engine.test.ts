@@ -156,6 +156,10 @@ describe('scoring', () => {
     // Player 0: 28 melded, 3C left (3). Player 1: QH + AD + 3H left = 10 + 15 + 3 = 28.
     expect(s.lastRound).toMatchObject({ melded: [28, 0], inHand: [3, 28], score: [25, -28], wentOut: null })
     expect(s.totals).toEqual([25, -28])
+    // The final table and hands are kept for the round summary.
+    expect(s.lastRound!.melds![0].cards.map((c) => c.card)).toEqual(['7S', '7H', '7D', '7C'])
+    expect(s.lastRound!.hands).toEqual([['3C'], ['QH', 'AD', '3H']])
+    expect(s.lastRound!.lastDiscard).toBe('9S')
     expect(s.round).toBe(2)
     expect(s.hands[0]).toHaveLength(13)
   })

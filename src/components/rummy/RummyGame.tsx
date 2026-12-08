@@ -79,7 +79,7 @@ export default function RummyGame({ game, me, onMove, onRematch }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [armed, setArmed] = useState(false)
   const roundKey = `${game.id}:${state.lastRound?.round}`
-  const [showRound, setShowRound] = useState(!!state.lastRound && !dismissedRounds.has(roundKey))
+  const [showRound, setShowRound] = useState(!!state.lastRound && state.endReason !== 'resigned' && !dismissedRounds.has(roundKey))
 
   // "Callie drew from the stock and discarded the K♣. Your turn!" -- online games only.
   const [turnPopup, setTurnPopup] = useState<string | null>(() => {
@@ -115,6 +115,18 @@ export default function RummyGame({ game, me, onMove, onRematch }: Props) {
     setSelected((s) => (s.includes(card) ? s.filter((c) => c !== card) : [...s, card]))
   }
 
+  const summary = showRound && state.lastRound && (
+    <RoundSummaryModal
+      state={state}
+      names={names}
+      me={isLocal ? null : actor}
+      onClose={() => {
+        dismissedRounds.add(roundKey)
+        setShowRound(false)
+      }}
+    />
+  )
+
   // ----- pass-and-play handoff -----
   if (!revealed) {
     const last = state.history.filter((h) => h.type === 'discard').at(-1)
@@ -126,6 +138,7 @@ export default function RummyGame({ game, me, onMove, onRematch }: Props) {
         <View style={{ flexDirection: 'row', width: 220 }}>
           <GameButton label="Show my cards" primary onPress={reveal} />
         </View>
+        {summary}
       </View>
     )
   }
@@ -193,28 +206,6 @@ export default function RummyGame({ game, me, onMove, onRematch }: Props) {
         values={state.totals.map((t) => `${t} pts`)}
         subs={[0, 1].map((p) => `${state.hands[p].length} cards · first to ${TARGET}`)}
       />
-
-      {showRound && state.lastRound && (
-        <View style={styles.roundBox}>
-          <Text style={styles.roundTitle}>
-            Round {state.lastRound.round} — {state.lastRound.wentOut !== null ? `${names[state.lastRound.wentOut]} went out` : 'stock ran out'}
-          </Text>
-          {[0, 1].map((p) => (
-            <Text key={p} style={styles.roundLine}>
-              {names[p]}: {state.lastRound!.melded[p]} melded − {state.lastRound!.inHand[p]} in hand ={' '}
-              <Text style={{ fontWeight: '800' }}>{state.lastRound!.score[p] > 0 ? '+' : ''}{state.lastRound!.score[p]}</Text>
-            </Text>
-          ))}
-          <Pressable
-            onPress={() => {
-              dismissedRounds.add(roundKey)
-              setShowRound(false)
-            }}
-          >
-            <Text style={styles.roundOk}>OK</Text>
-          </Pressable>
-        </View>
-      )}
 
       {/* Table */}
       <View style={styles.tableHeader}>
@@ -325,6 +316,7 @@ export default function RummyGame({ game, me, onMove, onRematch }: Props) {
         </View>
       )}
     </ScrollView>
+      {summary}
       <Modal visible={!!turnPopup} transparent animationType="fade" onRequestClose={() => setTurnPopup(null)}>
         <Pressable style={styles.popupBackdrop} onPress={() => setTurnPopup(null)}>
           <View style={styles.popup}>
@@ -334,6 +326,117 @@ export default function RummyGame({ game, me, onMove, onRematch }: Props) {
         </Pressable>
       </Modal>
     </View>
+  )
+}
+
+/** End-of-round summary: the score, the final table, and both final hands, before the next deal. */
+function RoundSummaryModal({
+  state,
+  names,
+  me,
+  onClose,
+}: {
+  state: RummyState
+  names: string[]
+  me: PlayerIndex | null
+  onClose: () => void
+}) {
+  const r = state.lastRound!
+  const finished = state.status === 'finished'
+  const label = (p: number) => (me === null ? names[p] : p === me ? 'You' : names[p])
+  const title = finished
+    ? state.endReason === 'resigned'
+      ? 'Game over'
+      : state.winner === null
+        ? "Game over — it's a tie!"
+        : `Game over — ${names[state.winner]} wins!`
+    : `Round ${r.round} complete`
+  const how = r.wentOut !== null ? `${label(r.wentOut)} went out${r.lastDiscard ? ` by discarding the ${cardName(r.lastDiscard)}` : ''}.` : 'The stock ran out.'
+  const order: PlayerIndex[] = me === 1 ? [1, 0] : [0, 1]
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.summaryBackdrop}>
+        <View style={styles.summaryCard}>
+          <ScrollView contentContainerStyle={{ gap: 12, padding: 16 }}>
+            <Text style={styles.summaryTitle}>{title}</Text>
+            <Text style={styles.summarySub}>{how}</Text>
+
+            <View style={styles.scoreTable}>
+              <View style={styles.scoreRow}>
+                <Text style={[styles.scoreHead, { flex: 1.3, textAlign: 'left' }]}>Round {r.round}</Text>
+                {['Melded', 'In hand', 'Round', 'Total'].map((h) => (
+                  <Text key={h} style={styles.scoreHead}>
+                    {h}
+                  </Text>
+                ))}
+              </View>
+              {order.map((p) => (
+                <View key={p} style={styles.scoreRow}>
+                  <Text style={[styles.scoreCell, { flex: 1.3, textAlign: 'left', fontWeight: '700' }]} numberOfLines={1}>
+                    {label(p)}
+                  </Text>
+                  <Text style={styles.scoreCell}>{r.melded[p]}</Text>
+                  <Text style={[styles.scoreCell, r.inHand[p] > 0 && { color: colors.danger }]}>−{r.inHand[p]}</Text>
+                  <Text style={[styles.scoreCell, { fontWeight: '800', color: r.score[p] < 0 ? colors.danger : colors.accent }]}>
+                    {r.score[p] > 0 ? '+' : ''}
+                    {r.score[p]}
+                  </Text>
+                  <Text style={[styles.scoreCell, { fontWeight: '800' }]}>{state.totals[p]}</Text>
+                </View>
+              ))}
+            </View>
+
+            <View style={styles.tableHeader}>
+              <Text style={styles.label}>Final table</Text>
+              <View style={styles.legend}>
+                <View style={[styles.swatch, { backgroundColor: '#C9F2D3', borderColor: '#1E9A4B' }]} />
+                <Text style={styles.legendText}>{label(order[0])}</Text>
+                <View style={[styles.swatch, { backgroundColor: '#FFF1A8', borderColor: '#E0A800' }]} />
+                <Text style={styles.legendText}>{label(order[1])}</Text>
+              </View>
+            </View>
+            {(r.melds ?? []).length === 0 ? (
+              <Text style={styles.summarySub}>No melds were laid down.</Text>
+            ) : (
+              <View style={styles.melds}>
+                {(r.melds ?? []).map((m) => (
+                  <View key={m.id} style={styles.meld}>
+                    <View style={{ flexDirection: 'row' }}>
+                      {m.cards.map((c, i) => (
+                        <View key={c.card} style={{ marginLeft: i === 0 ? 0 : -CARD_W * 0.62 * 0.45 }}>
+                          <PlayingCard card={c.card} scale={0.62} mustPlay={c.owner === order[0]} drawn={c.owner === order[1]} />
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                ))}
+              </View>
+            )}
+
+            {order.map((p) => {
+              const hand = r.hands?.[p] ?? []
+              return (
+                <View key={p} style={{ gap: 6 }}>
+                  <Text style={styles.label}>
+                    {me !== null && p === me ? 'Your final hand' : `${names[p]}'s final hand`} · {hand.length ? `−${r.inHand[p]} pts` : 'empty'}
+                  </Text>
+                  {hand.length > 0 && (
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
+                      {sortHand(hand, true).map((c) => (
+                        <PlayingCard key={c} card={c} scale={0.72} />
+                      ))}
+                    </View>
+                  )}
+                </View>
+              )
+            })}
+          </ScrollView>
+          <View style={{ padding: 16, paddingTop: 0 }}>
+            <GameButton label={finished ? 'Close' : `Deal round ${state.round}`} primary onPress={onClose} />
+          </View>
+        </View>
+      </View>
+    </Modal>
   )
 }
 
@@ -397,10 +500,14 @@ const styles = StyleSheet.create({
   handHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', alignSelf: 'stretch', marginTop: 4 },
   sortLink: { color: colors.accent, fontSize: 13, fontWeight: '600', paddingVertical: 4 },
   opponentNote: { fontSize: 12, color: colors.textMuted },
-  roundBox: { alignSelf: 'stretch', backgroundColor: colors.accentSoft, borderRadius: 12, padding: 12, gap: 4 },
-  roundTitle: { fontWeight: '800', color: colors.text, fontSize: 15 },
-  roundLine: { color: colors.text, fontSize: 14 },
-  roundOk: { color: colors.accent, fontWeight: '700', alignSelf: 'flex-end', padding: 4 },
+  summaryBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center', padding: 12 },
+  summaryCard: { backgroundColor: colors.background, borderRadius: 18, width: '100%', maxWidth: 520, maxHeight: '94%', overflow: 'hidden' },
+  summaryTitle: { fontSize: 22, fontWeight: '800', color: colors.text, textAlign: 'center' },
+  summarySub: { fontSize: 14, color: colors.textMuted, textAlign: 'center' },
+  scoreTable: { backgroundColor: colors.surface, borderRadius: 12, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
+  scoreRow: { flexDirection: 'row', paddingVertical: 8, paddingHorizontal: 10, borderBottomWidth: 1, borderColor: colors.border },
+  scoreHead: { flex: 1, fontSize: 11, fontWeight: '700', color: colors.textMuted, textAlign: 'right', textTransform: 'uppercase' },
+  scoreCell: { flex: 1, fontSize: 15, color: colors.text, textAlign: 'right' },
   handoff: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 },
   handoffTitle: { fontSize: 28, fontWeight: '800', color: colors.text },
   handoffSub: { fontSize: 15, color: colors.textMuted, textAlign: 'center', lineHeight: 22 },

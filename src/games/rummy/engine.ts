@@ -49,6 +49,10 @@ export interface RoundSummary {
   inHand: [number, number]
   score: [number, number]
   wentOut: PlayerIndex | null // null = stock ran out
+  // Snapshot of how the round ended, so it can be shown before the next deal.
+  melds?: Meld[]
+  hands?: [string[], string[]]
+  lastDiscard?: string
 }
 
 export interface RummyState {
@@ -287,7 +291,16 @@ function endRound(state: RummyState, wentOut: PlayerIndex | null, rng: Rng): voi
   ]
   const score: [number, number] = [melded[0] - inHand[0], melded[1] - inHand[1]]
   state.totals = [state.totals[0] + score[0], state.totals[1] + score[1]]
-  state.lastRound = { round: state.round, melded, inHand, score, wentOut }
+  state.lastRound = {
+    round: state.round,
+    melded,
+    inHand,
+    score,
+    wentOut,
+    melds: structuredClone(state.melds),
+    hands: [[...state.hands[0]], [...state.hands[1]]],
+    lastDiscard: state.discard[state.discard.length - 1],
+  }
   state.history.push({ player: wentOut ?? state.turn, type: 'round' })
 
   const [a, b] = state.totals
