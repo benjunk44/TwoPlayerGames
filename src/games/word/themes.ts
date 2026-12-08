@@ -193,3 +193,10 @@ export const THEMES: Record<ThemeId, WordTheme> = {
 }
 
 export const THEME_ORDER: ThemeId[] = ['traditional', 'midnight', 'blossom', 'ocean', 'forest', 'mountain']
+
+/** Blend two #rrggbb colors (t = 0 gives a, 1 gives b). */
+export function mix(a: string, b: string, t: number): string {
+  const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16))
+  const pb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16))
+  return '#' + pa.map((v, k) => Math.round(v + (pb[k] - v) * t).toString(16).padStart(2, '0')).join('')
+}

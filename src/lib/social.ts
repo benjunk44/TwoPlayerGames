@@ -5,7 +5,7 @@
 // friendships/{a_b}    { members: [a, b] }             made when someone adds a friend code
 //
 // Anyone you've played an online game with also counts as a friend (derived from games).
-import { collection, doc, getDoc, onSnapshot, query, serverTimestamp, setDoc, where, type Firestore } from 'firebase/firestore'
+import { arrayUnion, collection, doc, getDoc, onSnapshot, query, serverTimestamp, setDoc, where, type Firestore } from 'firebase/firestore'
 import type { User } from 'firebase/auth'
 import { db } from './firebase'
 
@@ -88,4 +88,17 @@ export async function getProfileNames(uids: string[]): Promise<Record<string, st
     }),
   )
   return Object.fromEntries(entries)
+}
+
+/** Game tiles this user removed from their Current Games list (stats are unaffected). */
+export function subscribeHiddenGames(uid: string, onIds: (ids: string[]) => void) {
+  return onSnapshot(
+    doc(requireDb(), 'users', uid),
+    (snap) => onIds((snap.exists() && (snap.data().hiddenGames as string[])) || []),
+    () => onIds([]),
+  )
+}
+
+export async function hideGame(uid: string, gameId: string): Promise<void> {
+  await setDoc(doc(requireDb(), 'users', uid), { hiddenGames: arrayUnion(gameId) }, { merge: true })
 }

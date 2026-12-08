@@ -1,10 +1,14 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
 import Board, { TileFace } from './Board'
 import Rack, { RACK_GAP, RACK_TILE, type RackSlot } from './Rack'
 import type { DragHandlers } from './DragTile'
 import { useBoardZoom } from './useBoardZoom'
+import { useNewMoves } from '../useNewMoves'
+import MoveToast from '../MoveToast'
+import GameOverSummary from '../GameOverSummary'
+import { playSound, preloadSounds } from '../../lib/sounds'
 import {
   evaluatePlay,
   type BoardTile,
@@ -15,7 +19,7 @@ import {
   type WordGameState,
 } from '../../games/word/engine'
 import { isWord } from '../../games/word/dictionary'
-import { BLANK, BOARD_SIZE, RACK_SIZE } from '../../games/word/rules'
+import { BLANK, BOARD_SIZE, RACK_SIZE, TILE_SET } from '../../games/word/rules'
 import { THEMES, THEME_ORDER, type WordTheme } from '../../games/word/themes'
 import { useWordTheme } from '../../lib/WordThemeContext'
 import type { Game } from '../../lib/games'
@@ -64,7 +68,10 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
   const myTurn = state.status === 'active' && state.turn === actor
   const rack = state.racks[actor]
 
-  const [order, setOrder] = useState<number[]>(() => rack.map((_, i) => i))
+  const [order, setOrder] = useState<number[]>(() => restoreOrder(game.id, actor, rack))
+  useEffect(() => {
+    savedOrders.set(`${game.id}:${actor}`, order.filter((i) => i < rack.length).map((i) => rack[i]))
+  }, [order]) // eslint-disable-line react-hooks/exhaustive-deps
   const [pending, setPending] = useState<Pending[]>([])
   const [selected, setSelected] = useState<number | null>(null)
   const [picked, setPicked] = useState<number | null>(null) // board square of a placed tile that's been tapped
@@ -110,6 +117,24 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
 
   const lastMove = [...state.history].reverse().find((h) => h.type !== 'resign')
   const highlight = useMemo(() => new Set(lastMove?.type === 'play' ? (lastMove.indices ?? []) : []), [lastMove])
+  // The other player's most recent word, in a softer highlight.
+  const prevPlay = lastMove ? [...state.history].reverse().find((h) => h.type === 'play' && h.player !== lastMove.player) : undefined
+  const soft = useMemo(() => new Set(prevPlay?.indices ?? []), [prevPlay])
+
+  // New moves since this screen was last shown: sound + (online) "your turn" pop-up.
+  const prevCount = useNewMoves(game.id, state.history.length)
+  const newest = prevCount !== null ? state.history[state.history.length - 1] : undefined
+  const [toast] = useState(() =>
+    newest && !isLocal && myTurn && newest.player !== actor ? `${describe(newest, names)}.` : null,
+  )
+  const [showTiles, setShowTiles] = useState(false)
+  useEffect(() => {
+    preloadSounds(['click', 'chime', 'fanfare'])
+    if (!newest) return
+    if (state.status === 'finished') playSound('fanfare')
+    else if (newest.type === 'play') playSound((newest.indices?.length ?? 0) >= RACK_SIZE ? 'fanfare' : 'chime')
+    else playSound('click')
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const preview = useMemo(
     () => (pending.length > 0 ? evaluatePlay(state, actor, pending, isWord) : null),
@@ -128,6 +153,7 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
       return
     }
     setPending((prev) => [...prev, { slot, index, letter, blank: false }])
+    playSound('click')
     setSelected(null)
     setError(null)
   }
@@ -420,6 +446,7 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
       board={state.board}
       pending={pendingMap}
       highlight={highlight}
+      soft={soft}
       hover={hover}
       hidden={drag?.from === 'board' ? drag.index : null}
       picked={picked}
@@ -439,7 +466,9 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
   else if (preview?.ok)
     message = (
       <Text style={styles.previewOk}>
-        ✓ {preview.words.map((w) => w.word).join(', ')} · {preview.score} pts{preview.bonus ? ' (all 7 tiles +50!)' : ''}
+        ✓ {preview.words.map((w) => `${w.word} ${w.score}${w.multiplier > 1 ? ` (${w.multiplier}W)` : ''}`).join(' + ')}
+        {preview.bonus ? ' + 50 (all 7 tiles)' : ''}
+        {preview.words.length > 1 || preview.bonus ? ` = ${preview.score} pts` : ' pts'}
       </Text>
     )
   else if (preview) message = <Text style={preview.invalidWords ? styles.invalid : styles.hint}>{preview.invalidWords ? '✗ ' : ''}{preview.error}</Text>
@@ -466,7 +495,9 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
         <Text style={styles.statusText} numberOfLines={1}>
           {lastMove ? describe(lastMove, names) : `${names[state.turn]} goes first`}
         </Text>
-        <Text style={styles.statusText}>{state.bag.length} in bag</Text>
+        <Pressable onPress={() => setShowTiles(true)} accessibilityLabel="tiles left" hitSlop={8}>
+          <Text style={[styles.statusText, styles.bagLink]}>{state.bag.length} in bag ›</Text>
+        </Pressable>
       </View>
 
       {/* Board */}
@@ -596,6 +627,35 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
         </Animated.View>
       )}
 
+      <MoveToast text={toast} title="Your turn!" />
+
+      <GameOverSummary
+        gameId={game.id}
+        show={state.status === 'finished'}
+        title={finishedText(state, names)}
+        subtitle={state.endReason === 'played-out' ? 'Played out — leftover tiles go to the winner.' : state.endReason === 'scoreless' ? 'Six scoreless turns in a row.' : undefined}
+        columns={names}
+        rows={summaryRows(state)}
+        onRematch={onRematch}
+      />
+
+      <Modal visible={showTiles} transparent animationType="fade" onRequestClose={() => setShowTiles(false)}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setShowTiles(false)}>
+          <View style={styles.modal}>
+            <Text style={styles.modalTitle}>Tiles you haven't seen</Text>
+            <Text style={styles.hint}>In the bag or on {isLocal ? 'the other' : 'your opponent’s'} rack — {state.bag.length} in the bag.</Text>
+            <View style={styles.letterGrid}>
+              {unseenTiles(state, actor).map(([letter, n]) => (
+                <View key={letter} style={[styles.letterChoice, { width: 46, height: 46 }, n === 0 && { opacity: 0.25 }]}>
+                  <Text style={styles.letterChoiceText}>{letter === BLANK ? '□' : letter}</Text>
+                  <Text style={styles.unseenCount}>×{n}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        </Pressable>
+      </Modal>
+
       <Modal visible={!!blankAt} transparent animationType="fade" onRequestClose={() => setBlankAt(null)}>
         <View style={styles.modalBackdrop}>
           <View style={styles.modal}>
@@ -637,6 +697,47 @@ export default function WordGame({ game, me, onMove, onRematch }: Props) {
       </Modal>
     </View>
   )
+}
+
+// Rack arrangement per game and seat, remembered while the app is open (letters in display order).
+const savedOrders = new Map<string, string[]>()
+
+function restoreOrder(gameId: string, seat: number, rack: string[]): number[] {
+  const saved = savedOrders.get(`${gameId}:${seat}`)
+  if (!saved) return rack.map((_, i) => i)
+  const used = new Set<number>()
+  const order: number[] = []
+  for (const letter of saved) {
+    const i = rack.findIndex((l, k) => l === letter && !used.has(k))
+    if (i !== -1) {
+      used.add(i)
+      order.push(i)
+    }
+  }
+  rack.forEach((_, i) => !used.has(i) && order.push(i)) // newly drawn tiles go on the end
+  return order
+}
+
+/** Letters not on the board or in your rack, with how many of each are still out there. */
+function unseenTiles(state: WordGameState, seat: PlayerIndex): [string, number][] {
+  const left: Record<string, number> = Object.fromEntries(Object.entries(TILE_SET).map(([l, [n]]) => [l, n]))
+  for (const t of state.board) if (t) left[t.blank ? BLANK : t.letter]--
+  for (const l of state.racks[seat]) left[l]--
+  return Object.keys(TILE_SET).map((l) => [l, Math.max(0, left[l])] as [string, number])
+}
+
+function summaryRows(state: WordGameState) {
+  const best = ([0, 1] as PlayerIndex[]).map((p) =>
+    state.history.filter((h) => h.type === 'play' && h.player === p).reduce<MoveRecord | null>((b, h) => (!b || h.score > b.score ? h : b), null),
+  )
+  const words = ([0, 1] as PlayerIndex[]).map((p) => state.history.filter((h) => h.type === 'play' && h.player === p).length)
+  const leftover = state.racks.map((r) => r.filter((l) => l !== BLANK).reduce((sum, l) => sum + (TILE_SET[l]?.[1] ?? 0), 0))
+  return [
+    { label: 'Final score', values: state.scores },
+    { label: 'Turns played', values: words },
+    { label: 'Best play', values: best.map((b) => (b ? `${b.words?.[0] ?? ''} ${b.score}` : '—')) },
+    { label: 'Tiles left', values: state.racks.map((r, k) => (r.length ? `${r.map((l) => (l === BLANK ? '□' : l)).join('')} (−${leftover[k]})` : '—')) },
+  ]
 }
 
 /** A magnifying glass with + or − inside. */
@@ -850,5 +951,7 @@ function makeStyles(t: WordTheme) {
       justifyContent: 'center',
     },
     letterChoiceText: { fontSize: 18, fontWeight: '800', color: t.tileText },
+    unseenCount: { position: 'absolute', right: 3, bottom: 1, fontSize: 10, fontWeight: '700', color: t.tileText },
+    bagLink: { textDecorationLine: 'underline' },
   })
 }

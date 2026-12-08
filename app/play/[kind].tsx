@@ -12,7 +12,7 @@ import { PAGE_INFO } from '../../src/lib/pageInfo'
 export default function GameHub() {
   const { kind } = useLocalSearchParams<{ kind: string }>()
   const { user } = useAuth()
-  const { games, error } = useMyGames()
+  const { visible: games, error } = useMyGames()
 
   if (!isGameKind(kind)) {
     return (

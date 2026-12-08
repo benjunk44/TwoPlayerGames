@@ -2,7 +2,7 @@ import { forwardRef, memo } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { BOARD_SIZE, BONUS_SQUARES, letterPoints, type Bonus } from '../../games/word/rules'
 import type { BoardTile } from '../../games/word/engine'
-import type { WordTheme } from '../../games/word/themes'
+import { mix, type WordTheme } from '../../games/word/themes'
 import DragTile, { type DragHandlers } from './DragTile'
 
 const BONUS_LABEL: Record<Exclude<Bonus, null>, string> = {
@@ -17,6 +17,7 @@ interface Props {
   board: (BoardTile | null)[]
   pending: Map<number, BoardTile>
   highlight: Set<number>
+  soft?: Set<number> // the other player's previous word, shown in a softer highlight
   hover: number | null
   hidden: number | null // pending square whose tile is currently being dragged
   picked?: number | null // placed tile that's been tapped (to move it)
@@ -27,7 +28,7 @@ interface Props {
 }
 
 const Board = forwardRef<View, Props>(function Board(
-  { board, pending, highlight, hover, hidden, picked, cellSize, theme, onPressSquare, pendingDrag },
+  { board, pending, highlight, soft, hover, hidden, picked, cellSize, theme, onPressSquare, pendingDrag },
   ref,
 ) {
   const size = cellSize * BOARD_SIZE
@@ -43,6 +44,7 @@ const Board = forwardRef<View, Props>(function Board(
               tile={placed ?? pendingTile ?? null}
               isPending={!!pendingTile}
               isHighlighted={highlight.has(i)}
+              isSoft={!!soft?.has(i)}
               isHover={hover === i}
               isDimmed={hidden === i}
               isPicked={picked === i}
@@ -64,6 +66,7 @@ interface SquareProps {
   tile: BoardTile | null
   isPending: boolean
   isHighlighted: boolean
+  isSoft?: boolean
   isHover: boolean
   isDimmed: boolean
   isPicked?: boolean
@@ -80,12 +83,14 @@ export function TileFace({
   theme,
   pending,
   highlighted,
+  soft,
 }: {
   tile: BoardTile
   size: number
   theme: WordTheme
   pending?: boolean
   highlighted?: boolean
+  soft?: boolean
 }) {
   return (
     <View
@@ -93,6 +98,7 @@ export function TileFace({
         styles.tile,
         { backgroundColor: theme.tile, borderColor: theme.tileEdge },
         pending && { backgroundColor: theme.tilePending, borderColor: theme.pendingEdge, borderWidth: 1.5 },
+        soft && !highlighted && { backgroundColor: mix(theme.tile, theme.lastMoveTile, 0.4), borderColor: mix(theme.tileEdge, theme.lastMove, 0.5) },
         highlighted && { backgroundColor: theme.lastMoveTile, borderColor: theme.lastMove, borderWidth: 1.5, borderBottomWidth: 2.5 },
       ]}
     >
@@ -111,6 +117,7 @@ const Square = memo(function Square({
   tile,
   isPending,
   isHighlighted,
+  isSoft,
   isHover,
   isDimmed,
   isPicked,
@@ -132,7 +139,7 @@ const Square = memo(function Square({
   if (tile) {
     return (
       <Pressable onPress={() => onPress(index)} style={[base, styles.cell]}>
-        <TileFace tile={tile} size={size} theme={theme} pending={isPending} highlighted={isHighlighted} />
+        <TileFace tile={tile} size={size} theme={theme} pending={isPending} highlighted={isHighlighted} soft={isSoft} />
       </Pressable>
     )
   }

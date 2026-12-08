@@ -1,6 +1,6 @@
 // Short sound effects (Web Audio). Browsers only allow audio after the user has touched the page,
 // so the audio context is unlocked on the first tap anywhere in the app.
-export type SoundName = 'miss' | 'hit' | 'sunk'
+export type SoundName = 'miss' | 'hit' | 'sunk' | 'click' | 'stone' | 'thud' | 'chime' | 'crown' | 'fanfare' | 'card'
 
 const MUTE_KEY = 'twoplayergames.muted'
 let ctx: AudioContext | null = null

@@ -18,6 +18,7 @@ import { disablePush, setYourTurnCount } from '../src/lib/notifications'
 import { addFriendByCode, ensureProfile, type Profile } from '../src/lib/social'
 import { SCORING_KINDS, useFriends, type Friend } from '../src/lib/useFriends'
 import { useMyGames } from '../src/lib/useGames'
+import { isMuted, playSound, setMuted } from '../src/lib/sounds'
 import { colors } from '../src/lib/theme'
 
 type Tab = 'new' | 'current' | 'friends'
@@ -26,7 +27,7 @@ const seenInvites = new Set<string>() // invitations already popped up this sess
 
 export default function Home() {
   const { user } = useAuth()
-  const { games, error } = useMyGames()
+  const { games, visible, error } = useMyGames()
   const insets = useSafeAreaInsets()
   const [tab, setTabState] = useState<Tab>(lastTab)
   const setTab = (t: Tab) => {
@@ -65,7 +66,7 @@ export default function Home() {
     <View style={[styles.screen, { paddingTop: insets.top }]}>
       <ScrollView contentContainerStyle={styles.content}>
         {tab === 'new' && <NewGameTab signedIn={!!user} />}
-        {tab === 'current' && <CurrentTab games={games} uid={user?.uid} error={error} onAccept={accept} />}
+        {tab === 'current' && <CurrentTab games={visible} uid={user?.uid} error={error} onAccept={accept} />}
         {tab === 'friends' && <FriendsTab games={games} profile={profile} />}
       </ScrollView>
 
@@ -100,6 +101,22 @@ export default function Home() {
                 {popup.playerNames[0]} invited you to {GAMES[popup.kind].name}!
               </Text>
               <View style={{ flexDirection: 'row', gap: 10, alignSelf: 'stretch' }}>
+                <View style={{ flex: 1 }}>
+                  <Button
+                    label="Decline"
+                    variant="secondary"
+                    disabled={busyInvite}
+                    onPress={async () => {
+                      seenInvites.add(popup.id)
+                      setBusyInvite(true)
+                      try {
+                        await cancelGame(popup.id)
+                      } finally {
+                        setBusyInvite(false)
+                      }
+                    }}
+                  />
+                </View>
                 <View style={{ flex: 1 }}>
                   <Button
                     label="Later"
@@ -342,6 +359,8 @@ function FriendsTab({ games, profile }: { games: Game[]; profile: Profile | null
         ))}
       </View>
 
+      <SoundSetting />
+
       <View style={styles.account}>
         <Text style={styles.muted}>Signed in as {user.displayName || user.email}</Text>
         <Pressable onPress={signOut}>
@@ -349,6 +368,30 @@ function FriendsTab({ games, profile }: { games: Game[]; profile: Profile | null
         </Pressable>
       </View>
     </>
+  )
+}
+
+/** One sound on/off switch for every game (saved on this phone). */
+function SoundSetting() {
+  const [muted, setMutedState] = useState(isMuted)
+  return (
+    <Pressable
+      style={styles.row}
+      onPress={() => {
+        setMuted(!muted)
+        setMutedState(!muted)
+        if (muted) playSound('chime')
+      }}
+      accessibilityLabel="sound effects"
+    >
+      <View style={{ flex: 1 }}>
+        <Text style={styles.rowTitle}>{muted ? '🔇' : '🔊'} Sound effects</Text>
+        <Text style={styles.rowDetail}>For every game, on this phone</Text>
+      </View>
+      <View style={[styles.switch, !muted && styles.switchOn]}>
+        <View style={[styles.knob, !muted && styles.knobOn]} />
+      </View>
+    </Pressable>
   )
 }
 
@@ -477,6 +520,10 @@ const styles = StyleSheet.create({
   modal: { backgroundColor: colors.surface, borderRadius: 16, padding: 20, gap: 14, width: '100%', maxWidth: 380, alignItems: 'center' },
   modalTitle: { fontSize: 19, fontWeight: '800', color: colors.text, textAlign: 'center' },
   account: { alignItems: 'center', gap: 4, marginTop: 8 },
+  switch: { width: 48, height: 28, borderRadius: 14, backgroundColor: colors.border, padding: 3, justifyContent: 'center' },
+  switchOn: { backgroundColor: colors.accent },
+  knob: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#fff' },
+  knobOn: { alignSelf: 'flex-end' },
   muted: { color: colors.textMuted, fontSize: 14 },
   link: { color: colors.accent, fontSize: 15, fontWeight: '600', padding: 8 },
 })

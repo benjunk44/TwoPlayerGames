@@ -17,7 +17,7 @@ import {
 import type { Game } from '../../lib/games'
 import { colors } from '../../lib/theme'
 import { GameButton, PlayerBar, ResignLink, gameStyles } from '../PlayerBar'
-import { isMuted, playSound, preloadSounds, setMuted } from '../../lib/sounds'
+import { playSound, preloadSounds } from '../../lib/sounds'
 
 interface Props {
   game: Game
@@ -150,7 +150,6 @@ export default function BattleGame({ game, me, onMove, onRematch }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [armed, setArmed] = useState(false)
-  const [muted, setMutedState] = useState(isMuted)
 
   // Announce (and play a sound for) the newest shot if it arrived since this game was last on screen.
   const shots = state.history.filter((h) => h.type === 'fire')
@@ -358,15 +357,7 @@ export default function BattleGame({ game, me, onMove, onRematch }: Props) {
       )}
 
       <View style={gameStyles.footer}>
-        <Pressable
-          onPress={() => {
-            setMuted(!muted)
-            setMutedState(!muted)
-          }}
-          accessibilityLabel="toggle sound"
-        >
-          <Text style={gameStyles.link}>{muted ? '🔇 Sound off' : '🔊 Sound on'}</Text>
-        </Pressable>
+        <View />
         {!finished && <ResignLink armed={armed} onPress={() => (armed ? send({ type: 'resign' }) : setArmed(true))} />}
       </View>
       {popup}

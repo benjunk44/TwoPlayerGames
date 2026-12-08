@@ -3,6 +3,9 @@ import { useAuth } from './AuthContext'
 import { fetchOnlineGame, isLocalId, subscribeMyOnlineGames, subscribeOnlineGame, type Game } from './games'
 import { getLocalGame, listLocalGames, subscribeLocal } from './localGames'
 import { reconnectOnResume, resetConnection, withTimeout } from './connection'
+import { hideGame, subscribeHiddenGames } from './social'
+import { cancelGame } from './games'
+import { deleteLocalGame } from './localGames'
 
 export function useGame(id: string): {
   game: Game | null
@@ -66,14 +69,25 @@ export function useGame(id: string): {
 }
 
 /** All of this user's games: online ones (if signed in) plus pass-and-play ones on this phone. */
-export function useMyGames(): { games: Game[]; error: string | null; onlineLoaded: boolean } {
+export function useMyGames(): MyGames {
   return useContext(MyGamesContext)
 }
 
-const MyGamesContext = createContext<{ games: Game[]; error: string | null; onlineLoaded: boolean }>({
+interface MyGames {
+  games: Game[] // every game, including hidden ones (stats use these)
+  visible: Game[] // games not removed from the Current Games list
+  error: string | null
+  onlineLoaded: boolean
+  /** Remove a game tile: hides a finished game, cancels an unused invite code, deletes a phone game. */
+  remove: (game: Game) => Promise<void>
+}
+
+const MyGamesContext = createContext<MyGames>({
   games: [],
+  visible: [],
   error: null,
   onlineLoaded: false,
+  remove: async () => {},
 })
 
 /** One shared live list of the user's games for the whole app (mounted at the root). */
@@ -83,6 +97,19 @@ export function MyGamesProvider({ children }: { children: ReactNode }) {
   const [local, setLocal] = useState<Game[]>([])
   const [error, setError] = useState<string | null>(null)
   const [onlineLoaded, setOnlineLoaded] = useState(false) // first snapshot of online games received
+  const [hidden, setHidden] = useState<string[]>([])
+
+  useEffect(() => {
+    if (!user) {
+      setHidden([])
+      return
+    }
+    try {
+      return subscribeHiddenGames(user.uid, setHidden)
+    } catch {
+      return
+    }
+  }, [user])
 
   useEffect(() => {
     const refresh = () => listLocalGames().then(setLocal)
@@ -108,9 +135,18 @@ export function MyGamesProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => reconnectOnResume(), [])
 
-  const value = useMemo(
-    () => ({ games: [...online, ...local].sort((a, b) => b.updatedAt - a.updatedAt), error, onlineLoaded }),
-    [online, local, error, onlineLoaded],
-  )
+  const value = useMemo(() => {
+    const games = [...online, ...local].sort((a, b) => b.updatedAt - a.updatedAt)
+    const hiddenSet = new Set(hidden)
+    const remove = async (game: Game) => {
+      if (game.mode === 'local') return deleteLocalGame(game.id)
+      if (game.status === 'waiting' || game.status === 'invited') return cancelGame(game.id)
+      if (user) {
+        setHidden((h) => [...h, game.id]) // instant; the saved list catches up
+        await hideGame(user.uid, game.id)
+      }
+    }
+    return { games, visible: games.filter((g) => !hiddenSet.has(g.id)), error, onlineLoaded, remove }
+  }, [online, local, error, onlineLoaded, hidden, user])
   return createElement(MyGamesContext.Provider, { value }, children)
 }

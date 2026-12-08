@@ -92,6 +92,7 @@ export interface ScoredWord {
   word: string
   score: number
   indices: number[]
+  multiplier: number // word multiplier from newly covered 2W/3W squares (1 if none)
 }
 
 export type PlayEvaluation =
@@ -207,7 +208,7 @@ export function evaluatePlay(
       }
       sum += pts
     }
-    return { word: indices.map((i) => tileAt(i)!.letter).join(''), score: sum * multiplier, indices }
+    return { word: indices.map((i) => tileAt(i)!.letter).join(''), score: sum * multiplier, indices, multiplier }
   })
 
   const invalidWords = words.map((w) => w.word).filter((w) => !checkWord(w))
