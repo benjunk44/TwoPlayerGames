@@ -18,6 +18,7 @@ import type { Game } from '../../lib/games'
 import { colors } from '../../lib/theme'
 import { GameButton, PlayerBar, ResignLink, gameStyles } from '../PlayerBar'
 import { playSound, preloadSounds } from '../../lib/sounds'
+import GameOverSummary from '../GameOverSummary'
 
 interface Props {
   game: Game
@@ -77,6 +78,7 @@ interface CellLook {
   sunk?: boolean
   aim?: boolean
   selected?: boolean
+  last?: boolean // most recent shot on this grid
 }
 
 function Grid({
@@ -121,6 +123,7 @@ function Grid({
                   l.selected && { backgroundColor: colors.accent },
                   l.sunk && { backgroundColor: SUNK },
                   l.edges && outlineStyle(l.edges, l.sunk ? '#2A0703' : OUTLINE),
+                  l.last && styles.lastShot,
                   l.aim && styles.aim,
                 ]}
               >
@@ -287,12 +290,12 @@ export default function BattleGame({ game, me, onMove, onRematch }: Props) {
     const shot = myShots.includes(i)
     const sunk = !!ship && isSunk(ship, myShots)
     const shown = sunk || (finished && !!ship)
-    return { hit: shot && !!ship, miss: shot && !ship, sunk, ship: finished && !!ship, aim: aim === i, edges: shown ? shipEdges(enemyFleet, i) : undefined }
+    return { hit: shot && !!ship, miss: shot && !ship, sunk, ship: finished && !!ship, aim: aim === i, last: myShots[myShots.length - 1] === i, edges: shown ? shipEdges(enemyFleet, i) : undefined }
   }
   const homeLook = (i: number): CellLook => {
     const ship = myFleet?.find((s) => s.cells.includes(i))
     const shot = theirShots.includes(i)
-    return { ship: !!ship, hit: shot && !!ship, miss: shot && !ship, sunk: !!ship && isSunk(ship, theirShots), edges: shipEdges(myFleet, i) }
+    return { ship: !!ship, hit: shot && !!ship, miss: shot && !ship, sunk: !!ship && isSunk(ship, theirShots), last: theirShots[theirShots.length - 1] === i, edges: shipEdges(myFleet, i) }
   }
 
   let message: string
@@ -361,8 +364,31 @@ export default function BattleGame({ game, me, onMove, onRematch }: Props) {
         {!finished && <ResignLink armed={armed} onPress={() => (armed ? send({ type: 'resign' }) : setArmed(true))} />}
       </View>
       {popup}
+      <GameOverSummary
+        gameId={game.id}
+        show={finished}
+        title={message}
+        columns={names}
+        rows={battleSummary(state)}
+        onRematch={onRematch}
+      />
     </View>
   )
+}
+
+function battleSummary(state: BattleState) {
+  const stats = ([0, 1] as PlayerIndex[]).map((p) => {
+    const enemy = state.fleets[p === 0 ? 1 : 0] ?? []
+    const shots = state.shots[p]
+    const hits = shots.filter((c) => enemy.some((s) => s.cells.includes(c))).length
+    return { shots: shots.length, hits, accuracy: shots.length ? `${Math.round((hits / shots.length) * 100)}%` : '—', afloat: shipsLeft(state, p) }
+  })
+  return [
+    { label: 'Shots fired', values: stats.map((x) => x.shots) },
+    { label: 'Hits', values: stats.map((x) => x.hits) },
+    { label: 'Accuracy', values: stats.map((x) => x.accuracy) },
+    { label: 'Ships afloat', values: stats.map((x) => x.afloat) },
+  ]
 }
 
 /** "Callie targeted E8 — miss!" / "You targeted E5 — hit! You sank their Cruiser!" */
@@ -396,6 +422,7 @@ const styles = StyleSheet.create({
   popupText: { color: '#fff', fontSize: 20, fontWeight: '800', textAlign: 'center' },
   cell: { backgroundColor: SEA, borderWidth: 0.5, borderColor: '#9CC4DA', alignItems: 'center', justifyContent: 'center' },
   aim: { borderWidth: 3, borderColor: '#F2B705' },
+  lastShot: { borderWidth: 3, borderColor: '#FFC107' },
   mark: { fontWeight: '900' },
   miss: { borderRadius: 99, backgroundColor: '#FFFFFF' },
   axis: { textAlign: 'center', color: colors.textMuted, fontSize: 11, fontWeight: '600' },

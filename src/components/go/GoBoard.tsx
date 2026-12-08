@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import type { Color } from '../../games/go/engine'
 
 export const STONE = ['#1C1C1C', '#F7F6F0'] as const
@@ -28,15 +28,19 @@ export default function GoBoard({
   width,
   marks,
   onPress,
+  coords,
 }: {
   size: number
   board: (Color | null)[]
   width: number
   marks?: (i: number) => PointMark
   onPress?: (i: number) => void
+  /** Show A–T / 1–19 labels in a margin around the grid. */
+  coords?: boolean
 }) {
-  const step = width / size
-  const half = step / 2
+  const step = width / (coords ? size + 2 : size)
+  const off = coords ? step : 0 // margin for the labels
+  const half = step / 2 + off
   const line = Math.max(1, Math.round(step / 28))
   return (
     <View style={[styles.wood, { width, height: width }]}>
@@ -57,8 +61,8 @@ export default function GoBoard({
       })}
       {board.map((stone, i) => {
         const m = marks?.(i) ?? {}
-        const x = (i % size) * step
-        const y = Math.floor(i / size) * step
+        const x = off + (i % size) * step
+        const y = off + Math.floor(i / size) * step
         const color = stone ?? m.ghost
         const d = step * 0.92
         return (
@@ -88,8 +92,29 @@ export default function GoBoard({
           </Pressable>
         )
       })}
+      {coords &&
+        [...Array(size).keys()].map((k) => {
+          const letter = COLUMN_LETTERS[k]
+          const num = String(size - k)
+          const fs = Math.max(8, step * 0.42)
+          const c = off + k * step
+          return [
+            <Text key={`t${k}`} style={[styles.coord, { fontSize: fs, left: c, top: off * 0.15, width: step }]}>{letter}</Text>,
+            <Text key={`b${k}`} style={[styles.coord, { fontSize: fs, left: c, bottom: off * 0.15, width: step }]}>{letter}</Text>,
+            <Text key={`l${k}`} style={[styles.coord, { fontSize: fs, top: c + step * 0.22, left: 0, width: off }]}>{num}</Text>,
+            <Text key={`r${k}`} style={[styles.coord, { fontSize: fs, top: c + step * 0.22, right: 0, width: off }]}>{num}</Text>,
+          ]
+        })}
     </View>
   )
+}
+
+// Go column letters skip "I" (so it isn't confused with "J" / "1").
+export const COLUMN_LETTERS = 'ABCDEFGHJKLMNOPQRST'
+
+/** Standard Go name for a point, e.g. "D4" (rows count up from the bottom). */
+export function pointName(size: number, i: number): string {
+  return `${COLUMN_LETTERS[i % size]}${size - Math.floor(i / size)}`
 }
 
 const styles = StyleSheet.create({
@@ -108,4 +133,5 @@ const styles = StyleSheet.create({
   whiteStone: { borderWidth: 0.5, borderColor: '#9A9A90' },
   lastRing: { borderWidth: 2 },
   territory: { position: 'absolute', borderRadius: 2 },
+  coord: { position: 'absolute', textAlign: 'center', color: '#4A3518', fontWeight: '700' },
 })

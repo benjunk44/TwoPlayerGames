@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useNewMoves } from '../useNewMoves'
+import { playSound, preloadSounds } from '../../lib/sounds'
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import {
   TARGET,
@@ -88,6 +90,17 @@ export default function RummyGame({ game, me, onMove, onRematch }: Props) {
     if (state.history.at(-1)?.type === 'round') return null // the round summary covers it
     return describeTurn(state.history, opponent, names[opponent])
   })
+  // Sounds for moves made since this screen was last shown.
+  const prevCount = useNewMoves(game.id, state.history.length)
+  useEffect(() => {
+    preloadSounds(['card', 'chime', 'fanfare'])
+    if (prevCount === null) return
+    const fresh = state.history.slice(prevCount)
+    if (fresh.some((h) => h.type === 'round')) playSound('fanfare')
+    else if (fresh.some((h) => h.type === 'meld' || h.type === 'layoff')) playSound('chime')
+    else playSound('card')
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     seenTurn.set(game.id, state.turnNumber)
     if (!turnPopup) return
@@ -97,6 +110,7 @@ export default function RummyGame({ game, me, onMove, onRematch }: Props) {
 
   const hand = useMemo(() => sortHand(state.hands[actor], bySuit), [state.hands, actor, bySuit])
   const targetMeld = state.melds.find((m) => m.id === target) ?? null
+  const lastDiscardBy = state.history.filter((h) => h.type === 'discard').at(-1)?.player
 
   async function send(move: RummyMove) {
     setBusy(true)
@@ -237,7 +251,7 @@ export default function RummyGame({ game, me, onMove, onRematch }: Props) {
               <View key={c + i} style={{ marginLeft: i === 0 ? 0 : -18 }}>
                 <PlayingCard
                   card={c}
-                  highlight={pickIndex !== null && i >= pickIndex}
+                  highlight={(pickIndex !== null && i >= pickIndex) || (i === state.discard.length - 1 && lastDiscardBy === opponent)}
                   onPress={myTurn && state.phase === 'draw' ? () => setPickIndex(pickIndex === i ? null : i) : undefined}
                 />
               </View>
@@ -408,6 +422,30 @@ function RoundSummaryModal({
                         </View>
                       ))}
                     </View>
+                  </View>
+                ))}
+              </View>
+            )}
+
+            {finished && (state.roundScores ?? []).length > 1 && (
+              <View style={styles.scoreTable}>
+                <View style={styles.scoreRow}>
+                  <Text style={[styles.scoreHead, { flex: 1.3, textAlign: 'left' }]}>Round by round</Text>
+                  {order.map((p) => (
+                    <Text key={p} style={styles.scoreHead}>
+                      {label(p)}
+                    </Text>
+                  ))}
+                </View>
+                {state.roundScores!.map((rs) => (
+                  <View key={rs.round} style={styles.scoreRow}>
+                    <Text style={[styles.scoreCell, { flex: 1.3, textAlign: 'left' }]}>Round {rs.round}</Text>
+                    {order.map((p) => (
+                      <Text key={p} style={[styles.scoreCell, rs.score[p] < 0 && { color: colors.danger }]}>
+                        {rs.score[p] > 0 ? '+' : ''}
+                        {rs.score[p]}
+                      </Text>
+                    ))}
                   </View>
                 ))}
               </View>

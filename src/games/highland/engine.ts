@@ -63,6 +63,7 @@ export interface HighlandState {
   rules?: HighlandRules // missing on games created before rulesets existed = traditional
   mulligansUsed?: [boolean, boolean] // this round (Callie's Custom)
   finalPlays?: [number, number] // plays left once the deck is empty (Callie's Custom)
+  lastDrawn?: [string | null, string | null] // each player's most recent draw (highlighted until they play)
   starter: PlayerIndex // who started this round (alternates)
   totals: [number, number]
   results: HighlandRound[]
@@ -111,6 +112,7 @@ function deal(state: HighlandState, rng: Rng): void {
   state.routes = [ROUTES.map(() => []), ROUTES.map(() => [])]
   state.phase = 'play'
   state.justDiscarded = null
+  state.lastDrawn = [null, null]
   state.turn = state.starter
 }
 
@@ -242,6 +244,7 @@ export function applyHighlandMove(state: HighlandState, player: PlayerIndex, mov
       next.justDiscarded = r
     }
     hand.splice(at, 1)
+    if (next.lastDrawn) next.lastDrawn[player] = null
     next.history.push({ player, type: 'play', card: move.card, to: move.to, ...(move.mulligan ? { mulligan: true } : {}) })
     if (state.phase === 'final') {
       // Callie's Custom last plays: no drawing; alternate until both have used theirs.
@@ -262,15 +265,19 @@ export function applyHighlandMove(state: HighlandState, player: PlayerIndex, mov
 
   // draw
   if (state.phase !== 'draw') return { ok: false, error: state.phase === 'final' ? 'The deck is empty — play a card.' : 'Play or discard a card first.' }
+  let drawn: string
   if (move.from === 'deck') {
     if (next.deck.length === 0) return { ok: false, error: 'The deck is empty.' }
-    next.hands[player].push(next.deck.pop()!)
+    drawn = next.deck.pop()!
   } else {
     const pile = next.discards[move.route]
     if (!pile || pile.length === 0) return { ok: false, error: 'That discard pile is empty.' }
     if (move.route === state.justDiscarded) return { ok: false, error: "You can't take back the card you just discarded." }
-    next.hands[player].push(pile.pop()!)
+    drawn = pile.pop()!
   }
+  next.hands[player].push(drawn)
+  next.lastDrawn = next.lastDrawn ?? [null, null]
+  next.lastDrawn[player] = drawn
   next.history.push({ player, type: 'draw', from: move.from === 'deck' ? 'deck' : move.route })
   next.justDiscarded = null
   if (next.deck.length === 0 && rulesOf(state) === 'callie') {

@@ -1,5 +1,10 @@
-import { useMemo, useState } from 'react'
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { useEffect, useMemo, useState } from 'react'
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { useNewMoves } from '../useNewMoves'
+import MoveToast from '../MoveToast'
+import GameOverSummary from '../GameOverSummary'
+import { useBoardZoom } from '../word/useBoardZoom'
+import { playSound, preloadSounds } from '../../lib/sounds'
 import { router } from 'expo-router'
 import {
   BLACK,
@@ -18,7 +23,7 @@ import {
 import type { Game } from '../../lib/games'
 import { colors } from '../../lib/theme'
 import { GameButton, PlayerBar, ResignLink, gameStyles } from '../PlayerBar'
-import GoBoard, { STONE } from './GoBoard'
+import GoBoard, { STONE, pointName } from './GoBoard'
 
 interface Props {
   game: Game
@@ -44,6 +49,21 @@ export default function GoGame({ game, me, onMove, onRematch }: Props) {
 
   const { width } = useWindowDimensions()
   const boardWidth = Math.min(width, 520) - 24
+  const cells = state.size + 2 // grid + coordinate margin
+  const zoom = useBoardZoom(Math.floor((boardWidth - 4) / cells), cells)
+
+  // New moves since last shown: sound + (online) "your turn" pop-up.
+  const prevCount = useNewMoves(game.id, state.history.length)
+  const newest = prevCount !== null ? state.history[state.history.length - 1] : undefined
+  const [toast] = useState(() =>
+    newest && me !== null && state.status === 'active' && state.turn === me && newest.player !== me ? describe(newest, names, state) + '.' : null,
+  )
+  useEffect(() => {
+    preloadSounds(['stone', 'thud', 'fanfare'])
+    if (!newest) return
+    if (state.status === 'finished') playSound('fanfare')
+    else if (newest.type === 'place') playSound(newest.captured ? 'thud' : 'stone')
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const scoring = state.phase === 'scoring' && state.status === 'active'
   const reviewing = scoring && !!state.proposal && state.proposal.by !== actor // opponent proposed; I accept or resume
@@ -127,18 +147,43 @@ export default function GoGame({ game, me, onMove, onRematch }: Props) {
         {lastEvent ? describe(lastEvent, names, state) : `${names[blackPlayer]} plays Black and goes first`}
       </Text>
 
-      <GoBoard
-        size={state.size}
-        board={state.board}
-        width={boardWidth}
-        onPress={tap}
-        marks={(i) => ({
-          ghost: preview === i ? myColor : undefined,
-          dead: shownDead.has(i),
-          territory: score ? score.territory[i] : undefined,
-          last: lastPlace?.point === i,
-        })}
-      />
+      <View
+        ref={zoom.viewportRef}
+        collapsable={false}
+        style={{ width: zoom.viewportSize, height: zoom.viewportSize, overflow: 'hidden', borderRadius: 6 }}
+        {...zoom.touchHandlers}
+      >
+        <ScrollView
+          ref={zoom.vScrollRef}
+          scrollEnabled={zoom.zoomed}
+          showsVerticalScrollIndicator={false}
+          scrollEventThrottle={16}
+          onScroll={(e) => zoom.onScrollY(e.nativeEvent.contentOffset.y)}
+        >
+          <ScrollView
+            ref={zoom.hScrollRef}
+            horizontal
+            scrollEnabled={zoom.zoomed}
+            showsHorizontalScrollIndicator={false}
+            scrollEventThrottle={16}
+            onScroll={(e) => zoom.onScrollX(e.nativeEvent.contentOffset.x)}
+          >
+            <GoBoard
+              size={state.size}
+              board={state.board}
+              width={zoom.cellSize * cells}
+              coords
+              onPress={tap}
+              marks={(i) => ({
+                ghost: preview === i ? myColor : undefined,
+                dead: shownDead.has(i),
+                territory: score ? score.territory[i] : undefined,
+                last: lastPlace?.point === i,
+              })}
+            />
+          </ScrollView>
+        </ScrollView>
+      </View>
 
       <Text style={[gameStyles.message, error && gameStyles.error, state.status === 'finished' && gameStyles.finished]}>{message}</Text>
 
@@ -169,6 +214,9 @@ export default function GoGame({ game, me, onMove, onRematch }: Props) {
       )}
 
       <View style={gameStyles.footer}>
+        <Pressable onPress={() => zoom.toggleAt(lastPlace?.point !== undefined ? toZoomIndex(lastPlace.point, state.size) : null)}>
+          <Text style={gameStyles.link}>{zoom.zoomed ? '🔍 Zoom out' : '🔍 Zoom in'}</Text>
+        </Pressable>
         <Pressable onPress={() => router.push('/rules/go')}>
           <Text style={gameStyles.link}>How to play</Text>
         </Pressable>
@@ -176,15 +224,54 @@ export default function GoGame({ game, me, onMove, onRematch }: Props) {
           <ResignLink armed={armed === 'resign'} onPress={() => (armed === 'resign' ? send({ type: 'resign' }) : setArmed('resign'))} />
         )}
       </View>
+
+      <MoveToast text={toast} title="Your turn!" />
+      <GameOverSummary
+        gameId={game.id}
+        show={state.status === 'finished'}
+        title={message}
+        subtitle={state.endReason === 'score' ? 'Area scoring: stones on the board + surrounded territory (+ komi for White).' : undefined}
+        columns={names}
+        rows={goSummary(state)}
+        onRematch={onRematch}
+      />
     </View>
   )
+}
+
+/** Map a board point to the zoom hook's grid (which includes the 1-cell coordinate margin). */
+function toZoomIndex(point: number, size: number): number {
+  const cells = size + 2
+  return (Math.floor(point / size) + 1) * cells + (point % size) + 1
+}
+
+function goSummary(state: GoState) {
+  const dead = new Set(state.proposal?.dead ?? [])
+  const colorOfP = (p: PlayerIndex) => colorOf(state, p)
+  const stones = (c: 0 | 1) => state.board.filter((x, i) => x === c && !dead.has(i)).length
+  const score = scorePosition(state, [...dead])
+  const territory = (c: 0 | 1) => score.territory.filter((t) => t === c).length
+  const rows = [
+    { label: 'Color', values: ([0, 1] as PlayerIndex[]).map((p) => COLOR_NAME[colorOfP(p)]) },
+    { label: 'Captured stones', values: ([0, 1] as PlayerIndex[]).map((p) => state.captures[colorOfP(p)]) },
+  ]
+  if (state.endReason === 'score') {
+    rows.push(
+      { label: 'Stones on board', values: ([0, 1] as PlayerIndex[]).map((p) => stones(colorOfP(p))) },
+      { label: 'Territory', values: ([0, 1] as PlayerIndex[]).map((p) => territory(colorOfP(p))) },
+      { label: 'Komi', values: ([0, 1] as PlayerIndex[]).map((p) => (colorOfP(p) === WHITE ? KOMI : 0)) },
+      { label: 'Total', values: ([0, 1] as PlayerIndex[]).map((p) => (colorOfP(p) === WHITE ? score.white : score.black)) },
+    )
+  }
+  return rows
 }
 
 function describe(h: GoRecord, names: string[], state: GoState): string {
   const who = `${names[h.player]} (${COLOR_NAME[colorOf(state, h.player)]})`
   switch (h.type) {
     case 'place':
-      return h.captured ? `${who} played and captured ${h.captured} stone${h.captured === 1 ? '' : 's'}` : `${who} played`
+      const at = h.point !== undefined ? ` ${pointName(state.size, h.point)}` : ''
+      return h.captured ? `${who} played${at} and captured ${h.captured} stone${h.captured === 1 ? '' : 's'}` : `${who} played${at}`
     case 'pass':
       return `${who} passed`
     case 'propose':

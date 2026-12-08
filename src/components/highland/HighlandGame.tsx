@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useNewMoves } from '../useNewMoves'
+import { playSound, preloadSounds } from '../../lib/sounds'
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import {
   ROUTES,
@@ -29,6 +31,24 @@ interface Props {
 }
 
 const dismissed = new Set<string>()
+
+// Hand sort (by route or by number), remembered until changed.
+const SORT_KEY = 'twoplayergames.highlandSort'
+let handSortByRoute: boolean = (() => {
+  try {
+    return globalThis.localStorage?.getItem(SORT_KEY) !== 'number'
+  } catch {
+    return true
+  }
+})()
+function saveHandSort(byRoute: boolean) {
+  handSortByRoute = byRoute
+  try {
+    globalThis.localStorage?.setItem(SORT_KEY, byRoute ? 'route' : 'number')
+  } catch {
+    // ignore
+  }
+}
 // Last turn number each game was shown at on this device, to know when to pop up a turn notice.
 const seenTurn = new Map<string, number>()
 const GLOW = '#F2B705'
@@ -40,6 +60,7 @@ function HCard({
   selected,
   dim,
   glow,
+  drawn,
   onPress,
 }: {
   card: string
@@ -47,6 +68,7 @@ function HCard({
   selected?: boolean
   dim?: boolean
   glow?: boolean
+  drawn?: boolean
   onPress?: () => void
 }) {
   const route = ROUTES[routeOf(card)]
@@ -61,6 +83,7 @@ function HCard({
         { width: w, height: w * 1.4, backgroundColor: route.color },
         selected && styles.cardSelected,
         glow && styles.glow,
+        drawn && styles.drawn,
         dim && { opacity: 0.45 },
       ]}
     >
@@ -127,10 +150,26 @@ export default function HighlandGame({ game, me, onMove, onRematch }: Props) {
   const HAND_GAP = 8
   const handW = Math.min(84, Math.floor((inner - 4 * HAND_GAP) / 5)) // two rows of 5
 
+  const [byRoute, setByRoute] = useState(handSortByRoute)
   const hand = useMemo(
-    () => [...state.hands[actor]].sort((a, b) => routeOf(a) - routeOf(b) || valueOf(a) - valueOf(b)),
-    [state.hands, actor],
+    () =>
+      [...state.hands[actor]].sort((a, b) =>
+        byRoute ? routeOf(a) - routeOf(b) || valueOf(a) - valueOf(b) : valueOf(a) - valueOf(b) || routeOf(a) - routeOf(b),
+      ),
+    [state.hands, actor, byRoute],
   )
+  const drawnCard = state.lastDrawn?.[actor] ?? null
+
+  // Sounds for moves made since this screen was last shown.
+  const prevCount = useNewMoves(game.id, state.history.length)
+  useEffect(() => {
+    preloadSounds(['card', 'chime', 'fanfare'])
+    if (prevCount === null) return
+    const fresh = state.history.slice(prevCount)
+    if (state.status === 'finished') playSound('fanfare')
+    else if (fresh.some((h) => h.type === 'round')) playSound('chime')
+    else playSound('card')
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function send(move: HighlandMove) {
     setBusy(true)
@@ -319,6 +358,19 @@ export default function HighlandGame({ game, me, onMove, onRematch }: Props) {
         </View>
       )}
 
+      <View style={styles.handBar}>
+        <Text style={styles.handLabel}>Your hand{drawnCard && myTurn ? ' · new card in yellow' : ''}</Text>
+        <Pressable
+          onPress={() => {
+            saveHandSort(!byRoute)
+            setByRoute(!byRoute)
+          }}
+          hitSlop={8}
+        >
+          <Text style={styles.sortLink}>Sort by {byRoute ? 'number' : 'route'}</Text>
+        </Pressable>
+      </View>
+
       {callie && state.status === 'active' && (
         <Text style={[styles.mulliganStatus, mulliganUsed && { opacity: 0.55 }]}>
           🎲 Mulligan {mulliganUsed ? 'used this round' : 'available this round'}
@@ -332,6 +384,7 @@ export default function HighlandGame({ game, me, onMove, onRematch }: Props) {
             card={c}
             w={handW}
             selected={selected === c}
+            drawn={c === drawnCard}
             onPress={myTurn && playing ? () => { setSelected(selected === c ? null : c); setError(null) } : undefined}
           />
         ))}
@@ -478,6 +531,10 @@ const styles = StyleSheet.create({
   sheetButtons: { flexDirection: 'row', gap: 8, alignSelf: 'stretch' },
   sheetCancel: { color: colors.textMuted, fontSize: 14, padding: 6 },
   bonusHint: { fontSize: 9, color: colors.textMuted },
+  drawn: { borderColor: '#FFD54F', borderWidth: 4, shadowColor: '#FFD54F', shadowOpacity: 0.9, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },
+  handBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', alignSelf: 'stretch' },
+  handLabel: { fontSize: 13, fontWeight: '700', color: colors.textMuted },
+  sortLink: { color: colors.accent, fontSize: 13, fontWeight: '600' },
   glow: { borderWidth: 2.5, borderColor: GLOW, shadowColor: GLOW, shadowOpacity: 0.9, shadowRadius: 5, shadowOffset: { width: 0, height: 0 } },
   toastWrap: { position: 'absolute', top: 70, left: 0, right: 0, alignItems: 'center' },
   toast: { backgroundColor: '#2B2620', borderRadius: 14, paddingVertical: 12, paddingHorizontal: 20, maxWidth: 340, alignItems: 'center', shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 8, elevation: 8 },

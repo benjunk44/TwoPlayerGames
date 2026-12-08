@@ -1,5 +1,9 @@
-import { useMemo, useState } from 'react'
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { useEffect, useMemo, useState } from 'react'
+import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { useNewMoves } from '../useNewMoves'
+import MoveToast from '../MoveToast'
+import GameOverSummary from '../GameOverSummary'
+import { playSound, preloadSounds } from '../../lib/sounds'
 import {
   SIZE,
   applyCheckersMove,
@@ -38,6 +42,24 @@ export default function CheckersGame({ game, me, onMove, onRematch }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmResign, setConfirmResign] = useState(false)
+  const [boardTheme, setBoardThemeState] = useState<BoardTheme>(loadBoardTheme)
+  const [pickTheme, setPickTheme] = useState(false)
+  const bt = BOARD_THEMES[boardTheme]
+
+  // New moves since last shown: sound + (online) "your turn" pop-up.
+  const prevCount = useNewMoves(game.id, state.history.length)
+  const newest = prevCount !== null ? state.history[state.history.length - 1] : undefined
+  const [toast] = useState(() =>
+    newest && me !== null && state.status === 'active' && state.turn === me && newest.player !== me ? describe(newest, names, me) + '.' : null,
+  )
+  useEffect(() => {
+    preloadSounds(['click', 'thud', 'crown', 'fanfare'])
+    if (!newest) return
+    if (state.status === 'finished') playSound('fanfare')
+    else if (newest.promoted) playSound('crown')
+    else if (newest.captures) playSound('thud')
+    else playSound('click')
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const { width } = useWindowDimensions()
   const cell = Math.floor((Math.min(width, 520) - 24) / SIZE)
@@ -57,7 +79,15 @@ export default function CheckersGame({ game, me, onMove, onRematch }: Props) {
   }, [complete, path, state, actor])
 
   const lastMove = [...state.history].reverse().find((h) => h.type === 'move')
+  const lastEnds = new Set(lastMove?.path ? [lastMove.path[0], lastMove.path[lastMove.path.length - 1]] : [])
   const lastSquares = new Set(lastMove?.path ?? [])
+  // Squares where pieces were captured on the last move (midpoints of each jump).
+  const capturedSquares = new Set(
+    (lastMove?.path ?? []).slice(1).flatMap((b, k) => {
+      const a = lastMove!.path![k]
+      return Math.abs(b - a) > SIZE + 1 ? [(a + b) / 2] : []
+    }),
+  )
   const counts = pieceCounts(state.board)
 
   function tap(sq: number) {
@@ -128,7 +158,7 @@ export default function CheckersGame({ game, me, onMove, onRematch }: Props) {
         {lastMove ? describe(lastMove, names) : `${names[state.turn]} (${PIECE_NAMES[state.turn]}) goes first`}
       </Text>
 
-      <View style={[styles.board, { width: cell * SIZE + 8, height: cell * SIZE + 8 }]}>
+      <View style={[styles.board, { width: cell * SIZE + 8, height: cell * SIZE + 8, backgroundColor: bt.frame }]}>
         {rows.map((vr) => (
           <View key={vr} style={{ flexDirection: 'row' }}>
             {rows.map((vc) => {
@@ -144,8 +174,9 @@ export default function CheckersGame({ game, me, onMove, onRematch }: Props) {
                   style={[
                     { width: cell, height: cell },
                     styles.square,
-                    dark ? styles.dark : styles.light,
-                    dark && lastSquares.has(sq) && styles.lastMove,
+                    { backgroundColor: dark ? bt.dark : bt.light },
+                    dark && lastSquares.has(sq) && { backgroundColor: bt.trail },
+                    dark && lastEnds.has(sq) && { backgroundColor: bt.last },
                     inPath && styles.pathSquare,
                   ]}
                   accessibilityLabel={`square ${sq}${piece ? ` ${PIECE_NAMES[piece.p]}${piece.king ? ' king' : ''}` : ''}`}
@@ -163,6 +194,7 @@ export default function CheckersGame({ game, me, onMove, onRematch }: Props) {
                       {piece.king && <Text style={[styles.crown, { fontSize: cell * 0.4 }]}>♛</Text>}
                     </View>
                   )}
+                  {capturedSquares.has(sq) && !piece && <Text style={[styles.captured, { fontSize: cell * 0.5 }]}>✕</Text>}
                   {nextSquares.has(sq) && <View style={[styles.target, { width: cell * 0.3, height: cell * 0.3, borderRadius: cell }]} />}
                 </Pressable>
               )
@@ -186,16 +218,64 @@ export default function CheckersGame({ game, me, onMove, onRematch }: Props) {
         ) : null}
       </View>
 
-      {state.status === 'active' && (
-        <Pressable
-          onPress={() => (confirmResign ? send({ type: 'resign' }) : setConfirmResign(true))}
-          style={{ alignSelf: 'flex-end' }}
-        >
-          <Text style={[styles.link, confirmResign && { color: colors.danger }]}>
-            {confirmResign ? 'Tap again to resign' : 'Resign'}
-          </Text>
+      <View style={styles.footer}>
+        <Pressable onPress={() => setPickTheme(true)} style={styles.themeButton}>
+          <Text style={styles.themeText}>🎨 Board</Text>
         </Pressable>
-      )}
+        {state.status === 'active' && (
+          <Pressable onPress={() => (confirmResign ? send({ type: 'resign' }) : setConfirmResign(true))}>
+            <Text style={[styles.link, confirmResign && { color: colors.danger }]}>
+              {confirmResign ? 'Tap again to resign' : 'Resign'}
+            </Text>
+          </Pressable>
+        )}
+      </View>
+
+      <MoveToast text={toast} title="Your turn!" />
+
+      <GameOverSummary
+        gameId={game.id}
+        show={state.status === 'finished'}
+        title={finishedText(state, names)}
+        columns={names}
+        rows={summaryRows(state)}
+        onRematch={onRematch}
+      />
+
+      <Modal visible={pickTheme} transparent animationType="fade" onRequestClose={() => setPickTheme(false)}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setPickTheme(false)}>
+          <View style={styles.modal}>
+            <Text style={styles.modalTitle}>Board colors</Text>
+            <Text style={styles.message}>Only changes what you see.</Text>
+            <View style={styles.swatches}>
+              {(Object.keys(BOARD_THEMES) as BoardTheme[]).map((id) => {
+                const t = BOARD_THEMES[id]
+                return (
+                  <Pressable
+                    key={id}
+                    onPress={() => {
+                      saveBoardTheme(id)
+                      setBoardThemeState(id)
+                      setPickTheme(false)
+                    }}
+                    style={[styles.swatch, { borderColor: id === boardTheme ? colors.accent : colors.border }]}
+                  >
+                    <View style={[styles.swatchBoard, { backgroundColor: t.frame }]}>
+                      {[0, 1, 2, 3].map((k) => (
+                        <View key={k} style={{ width: 22, height: 22, backgroundColor: k === 1 || k === 2 ? t.dark : t.light }} />
+                      ))}
+                    </View>
+                    <Text style={styles.swatchName}>
+                      {id === boardTheme ? '✓ ' : ''}
+                      {t.name}
+                    </Text>
+                  </Pressable>
+                )
+              })}
+            </View>
+          </View>
+        </Pressable>
+      </Modal>
     </View>
   )
 }
@@ -208,11 +288,53 @@ function Btn({ label, onPress, primary, disabled }: { label: string; onPress: ()
   )
 }
 
-function describe(move: CheckersRecord, names: string[]): string {
+function describe(move: CheckersRecord, names: string[], me: PlayerIndex | null = null): string {
   const who = names[move.player]
-  const parts = [move.captures ? `${who} jumped ${move.captures} piece${move.captures === 1 ? '' : 's'}` : `${who} moved`]
+  const yours = me !== null && move.player !== me ? 'your' : ''
+  const parts = [
+    move.captures
+      ? `${who} jumped ${move.captures} ${yours ? 'of your pieces' : `piece${move.captures === 1 ? '' : 's'}`}`
+      : `${who} moved`,
+  ]
   if (move.promoted) parts.push('and got a king!')
   return parts.join(' ')
+}
+
+type BoardTheme = 'wood' | 'midnight' | 'marble' | 'forest'
+const BOARD_THEMES: Record<BoardTheme, { name: string; light: string; dark: string; frame: string; trail: string; last: string }> = {
+  wood: { name: 'Classic wood', light: '#EBD9B4', dark: '#8B6A43', frame: '#5C4326', trail: '#A57E4E', last: '#D9A93A' },
+  midnight: { name: 'Midnight', light: '#3A4A5C', dark: '#1C2735', frame: '#0E1621', trail: '#2C4A63', last: '#C9A227' },
+  marble: { name: 'Marble', light: '#F2F2EE', dark: '#9AA3AD', frame: '#5D6670', trail: '#B6BEC6', last: '#E0B23C' },
+  forest: { name: 'Forest', light: '#DCE6C8', dark: '#4F7A3E', frame: '#2F4A26', trail: '#6E9A55', last: '#E0B23C' },
+}
+const BOARD_KEY = 'twoplayergames.checkersBoard'
+function loadBoardTheme(): BoardTheme {
+  try {
+    const v = globalThis.localStorage?.getItem(BOARD_KEY)
+    return v && v in BOARD_THEMES ? (v as BoardTheme) : 'wood'
+  } catch {
+    return 'wood'
+  }
+}
+function saveBoardTheme(t: BoardTheme) {
+  try {
+    globalThis.localStorage?.setItem(BOARD_KEY, t)
+  } catch {
+    // ignore
+  }
+}
+
+function summaryRows(state: CheckersState) {
+  const pieces = (p: PlayerIndex) => state.board.filter((x) => x && x.p === p).length
+  const kings = (p: PlayerIndex) => state.board.filter((x) => x && x.p === p && x.king).length
+  const moves = (p: PlayerIndex) => state.history.filter((h) => h.type === 'move' && h.player === p).length
+  const caps = (p: PlayerIndex) => state.history.filter((h) => h.player === p).reduce((s, h) => s + (h.captures ?? 0), 0)
+  return [
+    { label: 'Pieces left', values: [pieces(0), pieces(1)] },
+    { label: 'Kings', values: [kings(0), kings(1)] },
+    { label: 'Captures', values: [caps(0), caps(1)] },
+    { label: 'Moves', values: [moves(0), moves(1)] },
+  ]
 }
 
 function finishedText(state: CheckersState, names: string[]): string {
@@ -235,6 +357,17 @@ const styles = StyleSheet.create({
   scoreUnit: { fontSize: 13, fontWeight: '600', color: colors.textMuted },
   status: { color: colors.textMuted, fontSize: 13, alignSelf: 'stretch', textAlign: 'center' },
   board: { backgroundColor: '#5C4326', padding: 4, borderRadius: 8 },
+  captured: { color: '#B23A2B', fontWeight: '900', opacity: 0.75 },
+  footer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: '100%', maxWidth: 520 },
+  themeButton: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  themeText: { fontWeight: '700', color: colors.text },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center', padding: 16 },
+  modal: { backgroundColor: colors.surface, borderRadius: 16, padding: 16, gap: 10, alignItems: 'center', maxWidth: 360 },
+  modalTitle: { fontSize: 17, fontWeight: '800', color: colors.text },
+  swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center' },
+  swatch: { width: 130, padding: 8, borderRadius: 12, borderWidth: 3, alignItems: 'center', gap: 6 },
+  swatchBoard: { width: 52, height: 52, padding: 4, borderRadius: 6, flexDirection: 'row', flexWrap: 'wrap' },
+  swatchName: { fontSize: 13, fontWeight: '700', color: colors.text },
   square: { alignItems: 'center', justifyContent: 'center' },
   light: { backgroundColor: '#EBD9B4' },
   dark: { backgroundColor: '#8B6A43' },

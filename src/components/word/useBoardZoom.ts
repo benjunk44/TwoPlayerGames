@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Platform, type GestureResponderEvent, type ScrollView, type View } from 'react-native'
-import { BOARD_SIZE, CENTER } from '../../games/word/rules'
+import { BOARD_SIZE } from '../../games/word/rules'
 
 export const MAX_SCALE = 2.6
 const ZOOM_IN_SCALE = 2.2
@@ -17,10 +17,11 @@ interface Touch {
  * The board sits in a fixed-size viewport (two nested ScrollViews) and is re-rendered at a
  * larger cell size when zoomed, keeping the point under your fingers in place.
  */
-export function useBoardZoom(baseCell: number) {
+export function useBoardZoom(baseCell: number, size: number = BOARD_SIZE) {
+  const center = Math.floor((size * size) / 2)
   const [scale, setScale] = useState(1)
   const cellSize = Math.max(baseCell, Math.round(baseCell * scale))
-  const viewportSize = baseCell * BOARD_SIZE + 4
+  const viewportSize = baseCell * size + 4
 
   const viewportRef = useRef<View>(null)
   const vScrollRef = useRef<ScrollView>(null)
@@ -37,7 +38,7 @@ export function useBoardZoom(baseCell: number) {
     const t = target.current
     if (!t) return
     target.current = null
-    const max = Math.max(0, cellSize * BOARD_SIZE + 4 - viewportSize)
+    const max = Math.max(0, cellSize * size + 4 - viewportSize)
     const x = clamp(t.x, 0, max)
     const y = clamp(t.y, 0, max)
     hScrollRef.current?.scrollTo({ x, animated: false })
@@ -63,10 +64,10 @@ export function useBoardZoom(baseCell: number) {
       setScale(1)
       return
     }
-    const i = index ?? CENTER
+    const i = index ?? center
     const newCell = Math.round(baseCell * ZOOM_IN_SCALE)
-    const cx = ((i % BOARD_SIZE) + 0.5) * newCell
-    const cy = (Math.floor(i / BOARD_SIZE) + 0.5) * newCell
+    const cx = ((i % size) + 0.5) * newCell
+    const cy = (Math.floor(i / size) + 0.5) * newCell
     target.current = { x: cx - viewportSize / 2, y: cy - viewportSize / 2 }
     setScale(ZOOM_IN_SCALE)
   }

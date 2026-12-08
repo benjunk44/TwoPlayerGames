@@ -1,5 +1,8 @@
-import { useState } from 'react'
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { Animated, Easing, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { useNewMoves } from '../useNewMoves'
+import GameOverSummary from '../GameOverSummary'
+import { playSound, preloadSounds } from '../../lib/sounds'
 import { COLS, ROWS, landingIndex, type FourMove, type FourState, type PlayerIndex } from '../../games/four/engine'
 import type { Game } from '../../lib/games'
 import { GameButton, PlayerBar, ResignLink, gameStyles } from '../PlayerBar'
@@ -26,6 +29,23 @@ export default function FourGame({ game, me, onMove, onRematch }: Props) {
   const { width } = useWindowDimensions()
   const cell = Math.floor((Math.min(width, 520) - 40) / COLS)
   const last = [...state.history].reverse().find((h) => h.type === 'drop')
+  // Each player's most recent disc gets a glow.
+  const lastByPlayer = new Set(
+    ([0, 1] as PlayerIndex[]).map((p) => [...state.history].reverse().find((h) => h.type === 'drop' && h.player === p)?.index),
+  )
+
+  // A disc dropped since this screen was last shown falls into place, with a sound.
+  const prevCount = useNewMoves(game.id, state.history.length)
+  const newest = prevCount !== null ? state.history[state.history.length - 1] : undefined
+  const animIndex = newest?.type === 'drop' ? newest.index : undefined
+  const fall = useRef(new Animated.Value(animIndex !== undefined ? -(Math.floor(animIndex / COLS) + 1) : 0)).current
+  useEffect(() => {
+    preloadSounds(['click', 'fanfare'])
+    if (animIndex === undefined) return
+    Animated.timing(fall, { toValue: 0, duration: 380, easing: Easing.in(Easing.quad), useNativeDriver: false }).start(() => {
+      playSound(state.status === 'finished' && state.winner !== null ? 'fanfare' : 'click')
+    })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const winSet = new Set(state.winLine ?? [])
 
   async function send(move: FourMove) {
@@ -87,11 +107,20 @@ export default function FourGame({ game, me, onMove, onRematch }: Props) {
                     <View
                       style={[
                         styles.hole,
-                        v !== null && { backgroundColor: DISC[v] },
-                        last?.index === i && styles.lastDrop,
-                        winSet.has(i) && styles.winning,
+                        v !== null && i !== animIndex && { backgroundColor: DISC[v] },
+                        lastByPlayer.has(i) && i !== animIndex && styles.lastDrop,
+                        last?.index === i && i !== animIndex && styles.lastDropNewest,
+                        winSet.has(i) && i !== animIndex && styles.winning,
                       ]}
                     />
+                    {i === animIndex && v !== null && (
+                      <Animated.View
+                        style={[
+                          styles.fallingDisc,
+                          { margin: cell * 0.08, backgroundColor: DISC[v], transform: [{ translateY: Animated.multiply(fall, cell) }] },
+                        ]}
+                      />
+                    )}
                   </View>
                 )
               })}
@@ -105,6 +134,18 @@ export default function FourGame({ game, me, onMove, onRematch }: Props) {
       {state.status === 'finished' ? (
         <View style={gameStyles.actions}>
           <GameButton label="Rematch" primary onPress={onRematch} />
+          <GameOverSummary
+            gameId={game.id}
+            show
+            title={message}
+            columns={names}
+            rows={[
+              { label: 'Color', values: [DISC_NAMES[0], DISC_NAMES[1]] },
+              { label: 'Discs played', values: ([0, 1] as PlayerIndex[]).map((p) => state.history.filter((h) => h.type === 'drop' && h.player === p).length) },
+              { label: 'Result', values: ([0, 1] as PlayerIndex[]).map((p) => (state.winner === null ? 'Draw' : state.winner === p ? 'Win' : 'Loss')) },
+            ]}
+            onRematch={onRematch}
+          />
         </View>
       ) : (
         <View style={[gameStyles.footer, { justifyContent: 'flex-end' }]}>
@@ -121,6 +162,8 @@ const styles = StyleSheet.create({
   column: { borderRadius: 10 },
   columnPressed: { backgroundColor: 'rgba(255,255,255,0.15)' },
   hole: { flex: 1, borderRadius: 999, backgroundColor: '#F6F1E7' },
-  lastDrop: { borderWidth: 3, borderColor: 'rgba(255,255,255,0.8)' },
+  lastDrop: { borderWidth: 3, borderColor: 'rgba(255,213,79,0.75)' },
+  lastDropNewest: { borderWidth: 4, borderColor: '#FFD54F', shadowColor: '#FFD54F', shadowOpacity: 0.9, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },
+  fallingDisc: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 999 },
   winning: { borderWidth: 4, borderColor: '#FFFFFF' },
 })

@@ -70,6 +70,7 @@ export interface RummyState {
   dealer: PlayerIndex
   totals: [number, number]
   lastRound: RoundSummary | null
+  roundScores?: { round: number; score: [number, number] }[] // every finished round, in order
   history: RummyRecord[]
   status: 'active' | 'finished'
   winner: PlayerIndex | null
@@ -291,6 +292,7 @@ function endRound(state: RummyState, wentOut: PlayerIndex | null, rng: Rng): voi
   ]
   const score: [number, number] = [melded[0] - inHand[0], melded[1] - inHand[1]]
   state.totals = [state.totals[0] + score[0], state.totals[1] + score[1]]
+  state.roundScores = [...(state.roundScores ?? []), { round: state.round, score }]
   state.lastRound = {
     round: state.round,
     melded,

@@ -58,6 +58,7 @@ describe('turns', () => {
     expect(s.routes[0][0]).toEqual(['0-5'])
     expect(s.turn).toBe(1)
     expect(s.hands[0]).toHaveLength(8)
+    expect(s.lastDrawn).toEqual(['4-4', null])
   })
   it("can't play a lower card on a route", () => {
     const s = run(custom(), [
