@@ -1,6 +1,6 @@
 // Sea Battle: each player hides a fleet on a 10x10 grid, then players take turns firing one shot.
-// Setup is turn-based too: the first player places their fleet, then the second; the first
-// player then fires first.
+// Both players place their fleets at the same time; once both are ready, the player who won
+// the coin flip (state.turn) fires first.
 
 export type PlayerIndex = 0 | 1
 export const GRID = 10
@@ -134,22 +134,17 @@ export function applyBattleMove(state: BattleState, player: PlayerIndex, move: B
     next.endReason = 'resigned'
     return { ok: true, state: next }
   }
-  if (state.turn !== player) return { ok: false, error: "It's not your turn." }
-
   if (move.type === 'place') {
+    // Either player may place during setup, in any order.
     if (state.phase !== 'setup' || state.fleets[player]) return { ok: false, error: 'Your fleet is already placed.' }
     const err = fleetError(move.ships)
     if (err) return { ok: false, error: err }
     next.fleets[player] = move.ships.map((s) => ({ size: s.size, cells: [...s.cells] }))
     next.history.push({ player, type: 'place' })
-    if (next.fleets[other]) {
-      next.phase = 'battle'
-      next.turn = other // whoever placed first fires first
-    } else {
-      next.turn = other
-    }
+    if (next.fleets[other]) next.phase = 'battle' // turn stays with the coin-flip winner
     return { ok: true, state: next }
   }
+  if (state.turn !== player) return { ok: false, error: "It's not your turn." }
 
   // fire
   if (state.phase !== 'battle') return { ok: false, error: 'Both fleets must be placed first.' }

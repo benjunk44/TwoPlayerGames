@@ -1,6 +1,6 @@
 // Pass-and-play games, kept on this device with AsyncStorage.
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { GAMES, type AnyMove } from '../games'
+import { GAMES, playersToMove, type AnyMove } from '../games'
 import type { GameOptions } from '../games'
 import { AI_LEVELS } from '../games/checkers/ai'
 import { newLocalGame, optionsOf, type Game, type GameKind } from './games'
@@ -66,7 +66,8 @@ export async function submitLocalMove(id: string, move: AnyMove): Promise<void> 
   if (!game) throw new Error('Game not found.')
   // In pass-and-play, whoever is holding the phone acts for the current player; resigning
   // comes from the player whose turn it is.
-  const result = GAMES[game.kind].apply(game.state, game.state.turn, move)
+  const player = move.type === 'resign' ? game.state.turn : (playersToMove(game.kind, game.state)[0] ?? game.state.turn)
+  const result = GAMES[game.kind].apply(game.state, player, move)
   if (!result.ok) throw new Error(result.error)
   games[id] = {
     ...game,

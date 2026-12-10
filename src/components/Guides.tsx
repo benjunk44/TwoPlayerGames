@@ -201,9 +201,9 @@ const GUIDES: Record<GameKind, () => ReactNode> = {
   battle: () => (
     <>
       <P>Hide your fleet, then find and sink every one of your opponent's ships first.</P>
-      <Li>Each player secretly places 5 ships on a 10×10 grid: Carrier (5), Battleship (4), Cruiser (3), Submarine (3), Destroyer (2). Ships can't overlap or bend.</Li>
+      <Li>Each player secretly places 5 ships on a 10×10 grid: Carrier (5), Battleship (4), Cruiser (3), Submarine (3), Destroyer (2). Ships can't overlap or bend. Both players place their ships at the same time.</Li>
       <Li>Tap a ship to pick it up, tap a square to move it, Rotate to turn it, or Shuffle for a random layout.</Li>
-      <Li>Take turns firing one shot. ✕ is a hit, a white dot is a miss. You'll be told when you sink a ship.</Li>
+      <Li>Once both fleets are ready, the coin-flip winner fires first. Then take turns firing one shot. ✕ is a hit, a white dot is a miss. You'll be told when you sink a ship.</Li>
       <Li>Sink the whole fleet to win.</Li>
       <Li>Tip: once you hit something, try the squares next to it to find which way the ship runs.</Li>
     </>

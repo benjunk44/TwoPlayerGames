@@ -18,7 +18,7 @@ import {
 } from 'firebase/firestore'
 import type { User } from 'firebase/auth'
 import { db } from './firebase'
-import { GAMES, startingState, type AnyMove, type AnyState, type GameKind, type GameOptions, type PlayerIndex } from '../games'
+import { GAMES, playersToMove, startingState, type AnyMove, type AnyState, type GameKind, type GameOptions, type PlayerIndex } from '../games'
 
 export type { GameKind } from '../games'
 export type GameStatus = 'waiting' | 'invited' | 'active' | 'finished'
@@ -122,7 +122,7 @@ export async function joinGameByCode(user: User, rawCode: string): Promise<strin
       playerUids,
       playerNames: [data.playerNames[0], displayName(user)],
       status: 'active',
-      turnUid: playerUids[state.turn],
+      turnUid: turnUidFor(data.kind, state, playerUids),
       updatedAt: serverTimestamp(),
     })
   })
@@ -162,7 +162,7 @@ export async function acceptInvite(user: User, id: string): Promise<void> {
     tx.update(ref, {
       status: 'active',
       playerNames: [data.playerNames[0], displayName(user)],
-      turnUid: data.playerUids[state.turn],
+      turnUid: turnUidFor(data.kind, state, data.playerUids),
       updatedAt: serverTimestamp(),
     })
   })
@@ -210,7 +210,7 @@ export async function submitOnlineMove(id: string, uid: string, move: AnyMove): 
     tx.update(ref, {
       stateJson: JSON.stringify(result.state),
       status: result.state.status,
-      turnUid: result.state.status === 'active' ? game.playerUids[result.state.turn] : null,
+      turnUid: turnUidFor(game.kind, result.state, game.playerUids),
       version: game.version + 1,
       updatedAt: serverTimestamp(),
     })
@@ -232,7 +232,7 @@ export async function createOnlineRematch(game: Game, user: User): Promise<strin
     status: 'active',
     stateJson: JSON.stringify(state),
     version: 0,
-    turnUid: playerUids[state.turn],
+    turnUid: turnUidFor(game.kind, state, playerUids),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   })
@@ -265,5 +265,15 @@ export function isLocalId(id: string): boolean {
 export function isYourTurn(game: Game, uid: string | undefined): boolean {
   if (game.status !== 'active') return false
   if (game.mode === 'local') return true
-  return game.playerUids[game.state.turn] === uid
+  return playersToMove(game.kind, game.state).some((p) => game.playerUids[p] === uid)
+}
+
+/** Firestore `turnUid` value meaning both players may move (Sea Battle fleet setup). */
+export const BOTH_TURN = '*both*'
+
+/** Who the security rules should let move next. */
+function turnUidFor(kind: GameKind, state: AnyState, uids: string[]): string | null {
+  const ps = playersToMove(kind, state)
+  if (ps.length === 0) return null
+  return ps.length > 1 ? BOTH_TURN : (uids[ps[0]] ?? null)
 }

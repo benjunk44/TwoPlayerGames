@@ -101,7 +101,11 @@ export default function CheckersGame({ game, me, onMove, onRematch }: Props) {
     if (nextSquares.has(sq)) {
       const next = [...path, sq]
       setPath(next)
-      if (legal.some((m) => m.length === next.length && m.every((s, k) => s === next[k]))) setComplete(true)
+      if (legal.some((m) => m.length === next.length && m.every((s, k) => s === next[k]))) {
+        // A finished move is sent right away — no confirm step.
+        setComplete(true)
+        void send({ type: 'move', path: next })
+      }
       return
     }
     const piece = state.board[sq]
@@ -122,6 +126,8 @@ export default function CheckersGame({ game, me, onMove, onRematch }: Props) {
     } catch (e) {
       setError((e as Error).message)
       setBusy(false)
+      setPath([])
+      setComplete(false)
     }
   }
 
@@ -129,7 +135,7 @@ export default function CheckersGame({ game, me, onMove, onRematch }: Props) {
   if (state.status === 'finished') message = finishedText(state, names)
   else if (error) message = error
   else if (!myTurn) message = game.ai ? `${names[state.turn]} is thinking…` : `Waiting for ${names[state.turn]}…`
-  else if (complete) message = 'Confirm your move, or undo.'
+  else if (complete) message = 'Moving…'
   else if (path.length > 1) message = 'Keep jumping — tap the next landing square.'
   else if (path.length === 1) message = mustJump ? 'Tap where to jump.' : 'Tap where to move.'
   else message = mustJump ? 'You must jump! Tap a highlighted piece.' : `${me === null ? names[state.turn] + ': tap' : 'Tap'} a piece to move.`
@@ -208,12 +214,7 @@ export default function CheckersGame({ game, me, onMove, onRematch }: Props) {
       <View style={styles.actions}>
         {state.status === 'finished' ? (
           <Btn label="Rematch" primary onPress={onRematch} />
-        ) : complete ? (
-          <>
-            <Btn label="Undo" onPress={undo} />
-            <Btn label={busy ? '…' : 'Confirm move'} primary disabled={busy} onPress={() => send({ type: 'move', path })} />
-          </>
-        ) : path.length > 0 ? (
+        ) : path.length > 0 && !complete ? (
           <Btn label="Cancel" onPress={undo} />
         ) : null}
       </View>

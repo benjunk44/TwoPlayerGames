@@ -31,10 +31,25 @@ describe('fleet placement', () => {
   it('random fleets are always valid', () => {
     for (let i = 0; i < 50; i++) expect(fleetError(randomFleet())).toBe(null)
   })
-  it('first placer fires first', () => {
-    const s = setup()
-    expect(s.phase).toBe('battle')
-    expect(s.turn).toBe(0)
+  it('both players place in any order; the coin-flip winner fires first', () => {
+    for (const first of [0, 1] as const) {
+      let s = newBattleGame()
+      s.turn = first
+      for (const p of [1, 0] as const) {
+        expect(s.phase).toBe('setup')
+        const r = applyBattleMove(s, p, { type: 'place', ships: rowsFleet })
+        if (!r.ok) throw new Error(r.error)
+        s = r.state
+      }
+      expect(s.phase).toBe('battle')
+      expect(s.turn).toBe(first)
+      expect(applyBattleMove(s, first === 0 ? 1 : 0, { type: 'fire', cell: 0 }).ok).toBe(false)
+    }
+  })
+  it("can't place twice", () => {
+    const r = applyBattleMove(newBattleGame(), 1, { type: 'place', ships: rowsFleet })
+    if (!r.ok) throw new Error(r.error)
+    expect(applyBattleMove(r.state, 1, { type: 'place', ships: rowsFleet }).ok).toBe(false)
   })
   it("can't fire during setup", () => {
     expect(applyBattleMove(newBattleGame(), 0, { type: 'fire', cell: 0 }).ok).toBe(false)

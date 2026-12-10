@@ -58,13 +58,15 @@ service cloud.firestore {
         && request.resource.data.playerUids == resource.data.playerUids
         && changes().hasOnly(['playerNames', 'status', 'turnUid', 'updatedAt']);
 
-      // Taking a turn -- only on your turn -- or resigning at any time.
+      // Taking a turn -- only on your turn -- or resigning at any time. turnUid '*both*' means
+      // either player may move (Sea Battle fleet setup); nobody can set it on an ongoing game.
       allow update: if signedIn() && isPlayer()
         && resource.data.status == 'active'
         && request.resource.data.playerUids == resource.data.playerUids
         && request.resource.data.version == resource.data.version + 1
         && changes().hasOnly(['stateJson', 'status', 'turnUid', 'version', 'updatedAt'])
-        && (resource.data.turnUid == request.auth.uid || request.resource.data.status == 'finished');
+        && (resource.data.turnUid == request.auth.uid || resource.data.turnUid == '*both*' || request.resource.data.status == 'finished')
+        && (request.resource.data.get('turnUid', null) != '*both*' || resource.data.turnUid == '*both*');
 
       // Linking a rematch from a finished game.
       allow update: if signedIn() && isPlayer()

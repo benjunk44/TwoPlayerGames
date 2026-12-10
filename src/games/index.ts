@@ -136,3 +136,13 @@ export function startingState(kind: GameKind, options?: GameOptions): AnyState {
   if (kind === 'highland') highlandFirst(state as HighlandState, state.turn)
   return state
 }
+
+/** Players who may move right now. Sea Battle setup lets both players place their fleets at once. */
+export function playersToMove(kind: GameKind, state: AnyState): PlayerIndex[] {
+  if (state.status !== 'active') return []
+  if (kind === 'battle') {
+    const b = state as BattleState
+    if (b.phase === 'setup') return ([0, 1] as PlayerIndex[]).filter((p) => !b.fleets[p])
+  }
+  return [state.turn]
+}

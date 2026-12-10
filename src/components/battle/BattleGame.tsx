@@ -141,10 +141,12 @@ function Grid({
 export default function BattleGame({ game, me, onMove, onRematch }: Props) {
   const state = game.state as BattleState
   const names = [game.playerNames[0], game.playerNames[1] ?? 'Opponent']
-  const actor: PlayerIndex = me ?? state.turn
+  const setup = state.status === 'active' && state.phase === 'setup'
+  // Fleets are placed at the same time. In pass-and-play, whoever hasn't placed yet goes next.
+  const actor: PlayerIndex = me ?? (setup ? (state.fleets[0] ? 1 : 0) : state.turn)
   const enemy: PlayerIndex = actor === 0 ? 1 : 0
   const isLocal = me === null
-  const myTurn = state.status === 'active' && state.turn === actor
+  const myTurn = state.status === 'active' && (setup ? !state.fleets[actor] : state.turn === actor)
 
   const [revealed, setRevealed] = useState(!isLocal || state.status !== 'active')
   const [draft, setDraft] = useState<Ship[]>(() => randomFleet())
@@ -203,8 +205,8 @@ export default function BattleGame({ game, me, onMove, onRematch }: Props) {
     <PlayerBar
       names={names}
       me={me}
-      turn={state.turn}
-      active={state.status === 'active'}
+      turn={setup ? actor : state.turn}
+      active={state.status === 'active' && !(setup && !isLocal && !myTurn)}
       markers={[<Text key={0}>⚓</Text>, <Text key={1}>⚓</Text>]}
       values={values}
     />
@@ -214,9 +216,9 @@ export default function BattleGame({ game, me, onMove, onRematch }: Props) {
   if (!revealed) {
     return (
       <View style={styles.handoff}>
-        <Text style={styles.handoffTitle}>{names[state.turn]}'s turn</Text>
+        <Text style={styles.handoffTitle}>{names[actor]}'s turn</Text>
         <Text style={styles.handoffSub}>
-          Pass the phone to {names[state.turn]}.{'\n'}No peeking at their fleet!
+          Pass the phone to {names[actor]}.{'\n'}No peeking at their fleet!
         </Text>
         {lastShot && <Text style={styles.handoffSub}>{describeShot(lastShot, names)}</Text>}
         <View style={{ flexDirection: 'row', width: 220 }}>
@@ -260,6 +262,11 @@ export default function BattleGame({ game, me, onMove, onRematch }: Props) {
       <View style={gameStyles.container}>
         {bar}
         <Text style={styles.heading}>Place your fleet</Text>
+        {!isLocal && (
+          <Text style={gameStyles.message}>
+            {state.fleets[enemy] ? `${names[enemy]} is ready and waiting.` : `${names[enemy]} is placing theirs at the same time.`}
+          </Text>
+        )}
         <Text style={gameStyles.message}>
           {error ?? (picked === null ? 'Tap a ship to pick it up, or Shuffle.' : `Tap a square to move your ${FLEET[picked].name}, or Rotate.`)}
         </Text>
@@ -305,7 +312,7 @@ export default function BattleGame({ game, me, onMove, onRematch }: Props) {
         ? `${names[state.winner === 0 ? 1 : 0]} resigned — ${names[state.winner!]} wins!`
         : `${names[state.winner!]} sank the whole fleet and wins!`
   } else if (error) message = error
-  else if (state.phase === 'setup') message = `Waiting for ${names[state.turn]} to place their fleet…`
+  else if (state.phase === 'setup') message = `Your fleet is ready. Waiting for ${names[enemy]} to place theirs…`
   else if (!myTurn) message = `Waiting for ${names[state.turn]} to fire…`
   else if (aim !== null) message = `Aiming at ${coord(aim)} — tap Fire!`
   else message = 'Tap a square in their waters to aim.'
@@ -314,7 +321,7 @@ export default function BattleGame({ game, me, onMove, onRematch }: Props) {
     <View style={gameStyles.container}>
       {bar}
       <Text style={gameStyles.status} numberOfLines={2}>
-        {lastShot ? describeShot(lastShot, names) : state.phase === 'battle' ? `${names[state.turn]} fires first` : ' '}
+        {lastShot ? describeShot(lastShot, names) : `${names[state.turn]} fires first (coin flip)`}
       </Text>
 
       {state.phase === 'battle' && (
