@@ -49,6 +49,19 @@ export default function GameArt({ kind }: { kind: GameKind }) {
       </View>
     )
   }
+  if (kind === 'caljo') {
+    return (
+      <View style={[styles.art, { backgroundColor: '#3B3355' }]}>
+        <View style={styles.discGrid}>
+          {[['#4FA3A5', '0'], ['#E0A42B', '7'], ['#6C4FB0', '-2'], ['#D2553F', '11']].map(([c, v], i) => (
+            <View key={i} style={{ width: 20, height: 20, borderRadius: 4, backgroundColor: c, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: '#fff', fontSize: 9, fontWeight: '900' }}>{v}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+    )
+  }
   if (kind === 'battle') {
     return (
       <View style={[styles.art, { backgroundColor: '#1B6A8A' }]}>

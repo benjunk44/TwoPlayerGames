@@ -65,6 +65,7 @@ function optionsOf(game: Game): GameOptions {
     const h = game.state as { rounds: number; rules?: 'traditional' | 'callie' }
     return { rounds: h.rounds, rules: h.rules ?? 'traditional' }
   }
+  if (game.kind === 'caljo') return { quick: !!(game.state as { quick?: boolean }).quick }
   return {}
 }
 
@@ -268,7 +269,7 @@ export function isYourTurn(game: Game, uid: string | undefined): boolean {
   return playersToMove(game.kind, game.state).some((p) => game.playerUids[p] === uid)
 }
 
-/** Firestore `turnUid` value meaning both players may move (Sea Battle fleet setup). */
+/** Firestore `turnUid` value meaning both players may move (Sea Battle fleet setup, Caljo opening flips). */
 export const BOTH_TURN = '*both*'
 
 /** Who the security rules should let move next. */

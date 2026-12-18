@@ -30,7 +30,9 @@ export default function NewGame() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const options = () => (kind === 'go' ? { size: goSize } : kind === 'highland' ? { rounds, rules } : undefined)
+  const [quick, setQuick] = useState(false)
+  const options = () =>
+    kind === 'go' ? { size: goSize } : kind === 'highland' ? { rounds, rules } : kind === 'caljo' ? { quick } : undefined
   const { games } = useMyGames()
   const { friends } = useFriends(games)
 
@@ -134,6 +136,19 @@ export default function NewGame() {
               <Pressable key={n} onPress={() => setRounds(n)} style={[styles.size, rounds === n && styles.sizeOn]}>
                 <Text style={[styles.sizeText, rounds === n && { color: '#fff' }]}>{n === 3 ? '3 rounds' : '1 round'}</Text>
                 <Text style={[styles.sizeSub, rounds === n && { color: '#fff' }]}>{n === 3 ? 'Full game · scores add up' : 'Quick game'}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      )}
+      {kind === 'caljo' && (
+        <View style={{ gap: 8 }}>
+          <Text style={styles.label}>Game length</Text>
+          <View style={styles.sizes}>
+            {[false, true].map((q) => (
+              <Pressable key={String(q)} onPress={() => setQuick(q)} style={[styles.size, quick === q && styles.sizeOn]}>
+                <Text style={[styles.sizeText, quick === q && { color: '#fff' }]}>{q ? '1 round' : 'To 100'}</Text>
+                <Text style={[styles.sizeSub, quick === q && { color: '#fff' }]}>{q ? 'Quick game' : 'Full game · lowest wins'}</Text>
               </Pressable>
             ))}
           </View>

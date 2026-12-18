@@ -9,6 +9,7 @@ import FourGame from '../../src/components/four/FourGame'
 import BattleGame from '../../src/components/battle/BattleGame'
 import GoGame from '../../src/components/go/GoGame'
 import RummyGame from '../../src/components/rummy/RummyGame'
+import CaljoGame from '../../src/components/caljo/CaljoGame'
 import HighlandGame from '../../src/components/highland/HighlandGame'
 import { GAMES, type AnyMove, type PlayerIndex } from '../../src/games'
 import { chooseCheckersMove } from '../../src/games/checkers/ai'
@@ -111,6 +112,8 @@ export default function GameScreen() {
             return <RummyGame key={key} {...props} />
           case 'highland':
             return <HighlandGame key={key} {...props} />
+          case 'caljo':
+            return <CaljoGame key={key} {...props} />
           default:
             return <WordGame key={key} {...props} />
         }

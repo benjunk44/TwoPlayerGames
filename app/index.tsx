@@ -345,7 +345,7 @@ function FriendsTab({ games, profile }: { games: Game[]; profile: Profile | null
         <View style={styles.scoreGrid}>
           {SCORING_KINDS.map((k) => (
             <View key={k} style={styles.scoreCell}>
-              <Text style={styles.scoreGame}>{GAMES[k].name}</Text>
+              <Text style={styles.scoreGame}>{GAMES[k].name}{k === 'caljo' ? ' (best win)' : ''}</Text>
               <Text style={styles.scoreValue}>{highScores[k]?.score ?? '—'}</Text>
               {highScores[k] && <Text style={styles.scoreVs}>vs {highScores[k]!.vs}</Text>}
             </View>

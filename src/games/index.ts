@@ -13,11 +13,20 @@ import {
   type HighlandMove,
   type HighlandState,
 } from './highland/engine'
+import {
+  applyCaljoMove,
+  newCaljoGame,
+  setFirstPlayer as caljoFirst,
+  setupPending as caljoSetupPending,
+  visibleSum,
+  type CaljoMove,
+  type CaljoState,
+} from './caljo/engine'
 
 export type PlayerIndex = 0 | 1
-export type GameKind = 'word' | 'checkers' | 'four' | 'battle' | 'go' | 'rummy' | 'highland'
-export type AnyState = WordGameState | CheckersState | FourState | BattleState | GoState | RummyState | HighlandState
-export type AnyMove = WordMove | CheckersMove | FourMove | BattleMove | GoMove | RummyMove | HighlandMove
+export type GameKind = 'word' | 'checkers' | 'four' | 'battle' | 'go' | 'rummy' | 'highland' | 'caljo'
+export type AnyState = WordGameState | CheckersState | FourState | BattleState | GoState | RummyState | HighlandState | CaljoState
+export type AnyMove = WordMove | CheckersMove | FourMove | BattleMove | GoMove | RummyMove | HighlandMove | CaljoMove
 
 export interface GameOptions {
   /** Go board size (9, 13, or 19). */
@@ -26,6 +35,8 @@ export interface GameOptions {
   rounds?: number
   /** Highland Exploration ruleset. */
   rules?: 'traditional' | 'callie'
+  /** Caljo: a single round instead of playing to 100. */
+  quick?: boolean
 }
 
 export interface GameInfo {
@@ -119,9 +130,26 @@ export const GAMES: Record<GameKind, GameInfo> = {
       return `${h.rules === 'callie' ? "Callie's Custom · " : ''}Round ${h.round} of ${h.rounds} · ` + versus(h.totals[0], h.totals[1], me, local, 'points')
     },
   },
+  caljo: {
+    kind: 'caljo',
+    name: 'Caljo',
+    tagline: 'Flip and swap your 12 cards — lowest score wins.',
+    newState: (options) => newCaljoGame(!!options?.quick),
+    apply: (s, p, m) => applyCaljoMove(s as CaljoState, p, m as CaljoMove),
+    detail: (s, me, local) => {
+      const c = s as CaljoState
+      const round = c.quick ? 'Quick game' : `Round ${c.round}`
+      if (c.status === 'active' && c.phase === 'setup') return `${round} · flipping cards`
+      if (c.status === 'active' && c.round === 1 && c.quick) {
+        const [a, b] = [visibleSum(c.grids[0]), visibleSum(c.grids[1])]
+        return `${round} · ` + versus(a, b, me, local, 'showing')
+      }
+      return `${round} · ` + versus(c.totals[0], c.totals[1], me, local, 'points')
+    },
+  },
 }
 
-export const GAME_KINDS: GameKind[] = ['word', 'checkers', 'four', 'battle', 'go', 'rummy', 'highland']
+export const GAME_KINDS: GameKind[] = ['word', 'checkers', 'four', 'battle', 'go', 'rummy', 'highland', 'caljo']
 
 export function isGameKind(value: string | undefined): value is GameKind {
   return value !== undefined && value in GAMES
@@ -134,15 +162,17 @@ export function startingState(kind: GameKind, options?: GameOptions): AnyState {
   if (kind === 'go') (state as GoState).black = state.turn
   if (kind === 'rummy') rummyFirst(state as RummyState, state.turn)
   if (kind === 'highland') highlandFirst(state as HighlandState, state.turn)
+  if (kind === 'caljo') caljoFirst(state as CaljoState, state.turn)
   return state
 }
 
-/** Players who may move right now. Sea Battle setup lets both players place their fleets at once. */
+/** Players who may move right now. Sea Battle setup and Caljo's opening flips let both players move at once. */
 export function playersToMove(kind: GameKind, state: AnyState): PlayerIndex[] {
   if (state.status !== 'active') return []
   if (kind === 'battle') {
     const b = state as BattleState
     if (b.phase === 'setup') return ([0, 1] as PlayerIndex[]).filter((p) => !b.fleets[p])
   }
+  if (kind === 'caljo' && (state as CaljoState).phase === 'setup') return caljoSetupPending(state as CaljoState)
   return [state.turn]
 }

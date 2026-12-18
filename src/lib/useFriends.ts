@@ -20,7 +20,9 @@ export interface Friend {
   lastPlayed: number
 }
 
-export const SCORING_KINDS: GameKind[] = ['word', 'rummy', 'highland', 'go']
+export const SCORING_KINDS: GameKind[] = ['word', 'rummy', 'highland', 'go', 'caljo']
+/** Games where the lowest score is best. */
+export const LOW_SCORE_KINDS: GameKind[] = ['caljo']
 
 /** Your score in a finished game, for scoring games. */
 export function myScore(game: Game, me: PlayerIndex): number | null {
@@ -30,6 +32,7 @@ export function myScore(game: Game, me: PlayerIndex): number | null {
       return (s.scores as number[])[me]
     case 'rummy':
     case 'highland':
+    case 'caljo':
       return (s.totals as number[])[me]
     case 'go': {
       const g = game.state as GoState
@@ -103,7 +106,11 @@ export function useFriends(games: Game[]): {
         else r.losses++
       }
       const score = myScore(g, me)
-      if (score !== null && (highScores[g.kind] === undefined || score > highScores[g.kind]!.score)) {
+      const low = LOW_SCORE_KINDS.includes(g.kind)
+      // A quick (one-round) Caljo game isn't comparable with a full game to 100.
+      const counts = !(g.kind === 'caljo' && (g.state as { quick?: boolean }).quick) && g.state.winner === me
+      const best = highScores[g.kind]
+      if (score !== null && (g.kind !== 'caljo' || counts) && (best === undefined || (low ? score < best.score : score > best.score))) {
         highScores[g.kind] = { score, vs: f.name, at: g.updatedAt }
       }
     }

@@ -167,6 +167,30 @@ const GUIDES: Record<GameKind, () => ReactNode> = {
       <Li>Watch the discard pile: grabbing a deep card can pull in a whole run of useful cards.</Li>
     </>
   ),
+  caljo: () => (
+    <>
+      <P>
+        Get rid of your high cards. Each round you try to finish with the <B>lowest</B> total. Scores add up from round to round, and
+        the game ends when someone reaches <B>100</B> — lowest total wins. (A quick game is just one round.)
+      </P>
+      <H>The cards</H>
+      <Li>150 cards from −2 to 12: five −2s, ten −1s, fifteen 0s, and ten of each from 1 to 12.</Li>
+      <Li>Each player gets 12 face-down cards in 3 rows of 4. One card starts the discard pile; the rest are the deck.</Li>
+      <H>Starting a round</H>
+      <Li>Both players flip <B>2 of their cards</B> at the same time. In round 1, whoever's two cards add up higher goes first (a coin flip breaks a tie). After that, whoever ended the last round goes first.</Li>
+      <H>Your turn</H>
+      <Li>Take the top card of the <B>discard pile</B>: you must swap it for one of your cards (face up or face down).</Li>
+      <Li>Or draw from the <B>deck</B>: swap it for one of your cards, or <B>discard it and flip</B> one of your face-down cards.</Li>
+      <Li>The card you swap out goes face up on the discard pile.</Li>
+      <Li><B>Three of a kind in a column</B> (all face up) is removed — those cards score nothing.</Li>
+      <H>End of a round</H>
+      <Li>When one player has all their cards face up, the other player gets <B>one last turn</B>. Then every card is turned over and counted (matching columns are still removed).</Li>
+      <Li>Careful: if the player who ended the round doesn't have strictly the lowest score, their round score is <B>doubled</B> (only when it's above zero).</Li>
+      <H>Tips</H>
+      <Li>Low and negative cards are gold. Swap out 9–12s early.</Li>
+      <Li>Watch what your opponent discards and what they're collecting in a column.</Li>
+    </>
+  ),
   highland: () => (
     <>
       <P>
