@@ -62,6 +62,15 @@ export default function GameArt({ kind }: { kind: GameKind }) {
       </View>
     )
   }
+  if (kind === 'twentytwo') {
+    return (
+      <View style={[styles.art, { backgroundColor: '#7A2E3A' }]}>
+        <View style={styles.miniCard}>
+          <Text style={{ color: '#1E1E1E', fontWeight: '900', fontSize: 15 }}>22</Text>
+        </View>
+      </View>
+    )
+  }
   if (kind === 'battle') {
     return (
       <View style={[styles.art, { backgroundColor: '#1B6A8A' }]}>

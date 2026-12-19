@@ -1,0 +1,243 @@
+// Twenty-Two: a trick-taking game where suits don't matter and you try NOT to win the last trick.
+// 52 cards, Aces high down to 2s. Each hand: deal 7 each; each player (non-dealer first) may once
+// swap any number of cards with the stock. The non-dealer leads a single card or a set of equal
+// rank (always keeping at least one card back). The other player must play the same number of
+// cards, either matching or beating the rank with an equal-rank set, or their lowest cards. The
+// higher play wins (a tie goes to the later play) and leads next. Whoever wins the last trick
+// keeps their final card as a penalty (A = 11, K/Q/J = 10, others face value) and deals next;
+// penalty cards are out of the deck for later hands. Reaching 22 penalty points knocks you out.
+// Cards: "<rank><suit>", rank in 23456789TJQKA, suit in SHDC (same ids as Rummy's cards).
+
+export type PlayerIndex = 0 | 1
+export const HAND_SIZE = 7
+export const KNOCKOUT = 22
+export const RANKS = '23456789TJQKA'
+export const SUITS = 'SHDC'
+
+export const rankOf = (c: string) => RANKS.indexOf(c[0]) + 2 // 2..14
+export function cardPoints(c: string): number {
+  const r = rankOf(c)
+  return r === 14 ? 11 : r >= 11 ? 10 : r
+}
+
+export type TwentyTwoMove =
+  | { type: 'exchange'; cards: string[] } // [] keeps the hand
+  | { type: 'play'; cards: string[] }
+  | { type: 'resign' }
+
+export interface Play {
+  player: PlayerIndex
+  cards: string[]
+  beat?: boolean // follower matched or beat the lead
+}
+
+export interface TwentyTwoRecord {
+  player: PlayerIndex
+  type: 'exchange' | 'play' | 'trick' | 'hand' | 'resign'
+  cards?: string[]
+  count?: number // exchanged
+  beat?: boolean
+}
+
+export interface HandResult {
+  hand: number
+  loser: PlayerIndex // took the last trick
+  card: string
+  points: number
+  lastTrick: Play[]
+}
+
+export interface TwentyTwoState {
+  deck: string[] // stock
+  hands: [string[], string[]]
+  dealer: PlayerIndex
+  turn: PlayerIndex
+  turnNumber: number
+  phase: 'exchange' | 'play'
+  exchanged: [boolean, boolean]
+  trick: Play[] // current trick, in order
+  lastTrick: { plays: Play[]; winner: PlayerIndex } | null // previous trick this hand
+  penalties: [string[], string[]]
+  points: [number, number]
+  hand: number
+  results: HandResult[]
+  history: TwentyTwoRecord[]
+  status: 'active' | 'finished'
+  winner: PlayerIndex | null
+  endReason?: 'knockout' | 'resigned'
+}
+
+export type Rng = () => number
+
+export function fullDeck(): string[] {
+  const deck: string[] = []
+  for (const s of SUITS) for (const r of RANKS) deck.push(r + s)
+  return deck
+}
+
+function shuffle<T>(items: T[], rng: Rng): T[] {
+  const a = [...items]
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1))
+    ;[a[i], a[j]] = [a[j], a[i]]
+  }
+  return a
+}
+
+export const sortHand = (cards: string[]) => [...cards].sort((a, b) => rankOf(a) - rankOf(b) || SUITS.indexOf(a[1]) - SUITS.indexOf(b[1]))
+const other = (p: PlayerIndex): PlayerIndex => (p === 0 ? 1 : 0)
+
+function deal(state: TwentyTwoState, rng: Rng): void {
+  const out = new Set([...state.penalties[0], ...state.penalties[1]])
+  const deck = shuffle(fullDeck().filter((c) => !out.has(c)), rng)
+  state.hands = [deck.splice(0, HAND_SIZE), deck.splice(0, HAND_SIZE)]
+  state.deck = deck
+  state.phase = 'exchange'
+  state.exchanged = [false, false]
+  state.trick = []
+  state.lastTrick = null
+  state.turn = other(state.dealer) // left of the dealer goes first
+}
+
+export function newTwentyTwoGame(rng: Rng = Math.random): TwentyTwoState {
+  const state: TwentyTwoState = {
+    deck: [],
+    hands: [[], []],
+    dealer: 1,
+    turn: 0,
+    turnNumber: 0,
+    phase: 'exchange',
+    exchanged: [false, false],
+    trick: [],
+    lastTrick: null,
+    penalties: [[], []],
+    points: [0, 0],
+    hand: 1,
+    results: [],
+    history: [],
+    status: 'active',
+    winner: null,
+  }
+  deal(state, rng)
+  return state
+}
+
+/** The coin flip decides who goes first (the other player deals). */
+export function setFirstPlayer(state: TwentyTwoState, first: PlayerIndex): void {
+  state.dealer = other(first)
+  state.turn = first
+}
+
+const sameRank = (cards: string[]) => cards.every((c) => c[0] === cards[0][0])
+/** Are these exactly the lowest `cards.length` cards of the hand (by rank)? */
+function areLowest(hand: string[], cards: string[]): boolean {
+  const lowest = sortHand(hand).slice(0, cards.length).map(rankOf)
+  const chosen = cards.map(rankOf).sort((a, b) => a - b)
+  return lowest.every((r, i) => r === chosen[i])
+}
+
+/** Why `cards` can't be played now, or null if they can. Also says whether a follow beats the lead. */
+export function checkPlay(state: TwentyTwoState, player: PlayerIndex, cards: string[]): { error: string | null; beat?: boolean } {
+  const hand = state.hands[player]
+  if (cards.length === 0) return { error: 'Pick at least one card.' }
+  if (new Set(cards).size !== cards.length || cards.some((c) => !hand.includes(c))) return { error: "Those cards aren't in your hand." }
+  if (state.trick.length === 0) {
+    if (!sameRank(cards)) return { error: 'Lead one card, or several of the same rank.' }
+    if (hand.length > 1 && cards.length >= hand.length) return { error: 'Keep at least one card back for the last trick.' }
+    return { error: null }
+  }
+  const lead = state.trick[0]
+  if (cards.length !== lead.cards.length) {
+    return { error: `Play ${lead.cards.length} card${lead.cards.length > 1 ? 's' : ''} to match the lead.` }
+  }
+  const beat = sameRank(cards) && rankOf(cards[0]) >= rankOf(lead.cards[0])
+  if (beat) return { error: null, beat: true }
+  if (areLowest(hand, cards)) return { error: null, beat: false }
+  return {
+    error:
+      cards.length > 1
+        ? `Match or beat with ${cards.length} cards of the same rank, or play your ${cards.length} lowest cards.`
+        : 'Match or beat that card, or play your lowest card.',
+  }
+}
+
+export type TwentyTwoResult = { ok: true; state: TwentyTwoState } | { ok: false; error: string }
+
+export function applyTwentyTwoMove(state: TwentyTwoState, player: PlayerIndex, move: TwentyTwoMove, rng: Rng = Math.random): TwentyTwoResult {
+  if (state.status !== 'active') return { ok: false, error: 'This game is over.' }
+  const next = structuredClone(state)
+
+  if (move.type === 'resign') {
+    next.history.push({ player, type: 'resign' })
+    next.status = 'finished'
+    next.winner = other(player)
+    next.endReason = 'resigned'
+    return { ok: true, state: next }
+  }
+  if (state.turn !== player) return { ok: false, error: "It's not your turn." }
+
+  if (move.type === 'exchange') {
+    if (state.phase !== 'exchange') return { ok: false, error: 'The exchange is over.' }
+    const hand = next.hands[player]
+    if (new Set(move.cards).size !== move.cards.length || move.cards.some((c) => !hand.includes(c))) {
+      return { ok: false, error: "Those cards aren't in your hand." }
+    }
+    if (move.cards.length > next.deck.length) return { ok: false, error: `Only ${next.deck.length} cards left to draw.` }
+    next.hands[player] = hand.filter((c) => !move.cards.includes(c)).concat(next.deck.splice(0, move.cards.length))
+    next.exchanged[player] = true
+    next.history.push({ player, type: 'exchange', count: move.cards.length })
+    next.turnNumber += 1
+    if (next.exchanged[0] && next.exchanged[1]) {
+      next.phase = 'play'
+      next.turn = other(next.dealer)
+    } else next.turn = other(player)
+    return { ok: true, state: next }
+  }
+
+  // play
+  if (state.phase !== 'play') return { ok: false, error: 'Swap cards or keep your hand first.' }
+  const { error, beat } = checkPlay(state, player, move.cards)
+  if (error) return { ok: false, error }
+  next.hands[player] = next.hands[player].filter((c) => !move.cards.includes(c))
+  const play: Play = { player, cards: [...move.cards], ...(beat !== undefined ? { beat } : {}) }
+  next.trick.push(play)
+  next.history.push({ player, type: 'play', cards: [...move.cards], ...(beat !== undefined ? { beat } : {}) })
+  next.turnNumber += 1
+
+  if (next.trick.length < 2) {
+    next.turn = other(player)
+    return { ok: true, state: next }
+  }
+
+  // Trick complete: the follower wins by matching or beating (a tie goes to the later play).
+  const leader = next.trick[0].player
+  const winner = next.trick[1].beat ? next.trick[1].player : leader
+  next.history.push({ player: winner, type: 'trick' })
+  const plays = next.trick
+  next.trick = []
+
+  if (next.hands[0].length > 0) {
+    next.lastTrick = { plays, winner }
+    next.turn = winner
+    return { ok: true, state: next }
+  }
+
+  // Last trick: the winner keeps their final card as a penalty.
+  const card = plays.find((p) => p.player === winner)!.cards[0]
+  const points = cardPoints(card)
+  next.penalties[winner].push(card)
+  next.points[winner] += points
+  next.results.push({ hand: next.hand, loser: winner, card, points, lastTrick: plays })
+  next.history.push({ player: winner, type: 'hand', cards: [card] })
+  next.lastTrick = { plays, winner }
+  if (next.points[winner] >= KNOCKOUT) {
+    next.status = 'finished'
+    next.endReason = 'knockout'
+    next.winner = other(winner)
+    return { ok: true, state: next }
+  }
+  next.hand += 1
+  next.dealer = winner // the player who took the last trick deals next
+  deal(next, rng)
+  return { ok: true, state: next }
+}

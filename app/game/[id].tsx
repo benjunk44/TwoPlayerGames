@@ -10,6 +10,7 @@ import BattleGame from '../../src/components/battle/BattleGame'
 import GoGame from '../../src/components/go/GoGame'
 import RummyGame from '../../src/components/rummy/RummyGame'
 import CaljoGame from '../../src/components/caljo/CaljoGame'
+import TwentyTwoGame from '../../src/components/twentytwo/TwentyTwoGame'
 import HighlandGame from '../../src/components/highland/HighlandGame'
 import { GAMES, type AnyMove, type PlayerIndex } from '../../src/games'
 import { chooseCheckersMove } from '../../src/games/checkers/ai'
@@ -114,6 +115,8 @@ export default function GameScreen() {
             return <HighlandGame key={key} {...props} />
           case 'caljo':
             return <CaljoGame key={key} {...props} />
+          case 'twentytwo':
+            return <TwentyTwoGame key={key} {...props} />
           default:
             return <WordGame key={key} {...props} />
         }

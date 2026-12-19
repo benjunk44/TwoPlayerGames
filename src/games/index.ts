@@ -22,11 +22,19 @@ import {
   type CaljoMove,
   type CaljoState,
 } from './caljo/engine'
+import {
+  applyTwentyTwoMove,
+  newTwentyTwoGame,
+  setFirstPlayer as twentyTwoFirst,
+  KNOCKOUT,
+  type TwentyTwoMove,
+  type TwentyTwoState,
+} from './twentytwo/engine'
 
 export type PlayerIndex = 0 | 1
-export type GameKind = 'word' | 'checkers' | 'four' | 'battle' | 'go' | 'rummy' | 'highland' | 'caljo'
-export type AnyState = WordGameState | CheckersState | FourState | BattleState | GoState | RummyState | HighlandState | CaljoState
-export type AnyMove = WordMove | CheckersMove | FourMove | BattleMove | GoMove | RummyMove | HighlandMove | CaljoMove
+export type GameKind = 'word' | 'checkers' | 'four' | 'battle' | 'go' | 'rummy' | 'highland' | 'caljo' | 'twentytwo'
+export type AnyState = WordGameState | CheckersState | FourState | BattleState | GoState | RummyState | HighlandState | CaljoState | TwentyTwoState
+export type AnyMove = WordMove | CheckersMove | FourMove | BattleMove | GoMove | RummyMove | HighlandMove | CaljoMove | TwentyTwoMove
 
 export interface GameOptions {
   /** Go board size (9, 13, or 19). */
@@ -147,9 +155,20 @@ export const GAMES: Record<GameKind, GameInfo> = {
       return `${round} · ` + versus(c.totals[0], c.totals[1], me, local, 'points')
     },
   },
+  twentytwo: {
+    kind: 'twentytwo',
+    name: 'Twenty-Two',
+    tagline: "Don't win the last trick — 22 penalty points and you're out.",
+    newState: () => newTwentyTwoGame(),
+    apply: (s, p, m) => applyTwentyTwoMove(s as TwentyTwoState, p, m as TwentyTwoMove),
+    detail: (s, me, local) => {
+      const t = s as TwentyTwoState
+      return `Hand ${t.hand} · ` + versus(t.points[0], t.points[1], me, local, `penalty pts, out at ${KNOCKOUT}`)
+    },
+  },
 }
 
-export const GAME_KINDS: GameKind[] = ['word', 'checkers', 'four', 'battle', 'go', 'rummy', 'highland', 'caljo']
+export const GAME_KINDS: GameKind[] = ['word', 'checkers', 'four', 'battle', 'go', 'rummy', 'highland', 'caljo', 'twentytwo']
 
 export function isGameKind(value: string | undefined): value is GameKind {
   return value !== undefined && value in GAMES
@@ -163,6 +182,7 @@ export function startingState(kind: GameKind, options?: GameOptions): AnyState {
   if (kind === 'rummy') rummyFirst(state as RummyState, state.turn)
   if (kind === 'highland') highlandFirst(state as HighlandState, state.turn)
   if (kind === 'caljo') caljoFirst(state as CaljoState, state.turn)
+  if (kind === 'twentytwo') twentyTwoFirst(state as TwentyTwoState, state.turn)
   return state
 }
 

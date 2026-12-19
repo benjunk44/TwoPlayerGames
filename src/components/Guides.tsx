@@ -167,6 +167,27 @@ const GUIDES: Record<GameKind, () => ReactNode> = {
       <Li>Watch the discard pile: grabbing a deep card can pull in a whole run of useful cards.</Li>
     </>
   ),
+  twentytwo: () => (
+    <>
+      <P>
+        A trick-taking game where suits don't matter and you <B>don't</B> want to win the last trick. Whoever does takes a penalty, and
+        reaching <B>22</B> penalty points knocks you out — the other player wins.
+      </P>
+      <H>Setup</H>
+      <Li>A 52-card deck, Aces high down to 2s. Each player gets 7 cards; the rest are the stock.</Li>
+      <Li><B>Exchange:</B> starting with the player who isn't dealing, each of you may once swap any number of cards for new ones from the stock — or keep your hand.</Li>
+      <H>Playing tricks</H>
+      <Li><B>Leading:</B> play one card, or several of the same rank (like a pair of Queens). You must always keep at least one card back for the last trick.</Li>
+      <Li><B>Following:</B> play the same number of cards. Either <B>match or beat</B> the lead with cards of one rank (equal or higher), or play your <B>lowest</B> cards.</Li>
+      <Li>The higher play wins the trick and leads next. A tie goes to whoever played second.</Li>
+      <H>The last trick</H>
+      <Li>When you each have one card left, that's the last trick. Whoever wins it keeps their card as a penalty: <B>Ace 11, K/Q/J 10</B>, other cards their number.</Li>
+      <Li>Penalty cards stay out of the deck for the rest of the game. Whoever took the penalty deals the next hand.</Li>
+      <H>Tips</H>
+      <Li>Get rid of your high cards early, while winning a trick doesn't hurt.</Li>
+      <Li>Save a low card for the end — a 2 almost never wins the last trick.</Li>
+    </>
+  ),
   caljo: () => (
     <>
       <P>
