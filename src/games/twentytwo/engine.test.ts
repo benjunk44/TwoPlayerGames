@@ -116,4 +116,27 @@ describe('last trick', () => {
       expect(s.hands[1].length).toBe(size)
     }
   })
+  it('a tie on the last trick penalizes both players', () => {
+    let s = rigged(['3D'], ['3C'])
+    s = play(s, 0, { type: 'play', cards: ['3D'] })
+    s = play(s, 1, { type: 'play', cards: ['3C'] })
+    expect(s.points).toEqual([3, 3])
+    expect(s.penalties).toEqual([['3D'], ['3C']])
+    expect(s.results[0].tie).toBe(true)
+    expect(s.hands[0].length).toBe(3)
+    expect(s.dealer).toBe(0) // the deal passes along after a tie
+  })
+  it('a tie that puts both over 22: lower total wins, equal is a tie game', () => {
+    let s = rigged(['KD'], ['KC'])
+    s.points = [15, 12]
+    s = play(s, 0, { type: 'play', cards: ['KD'] })
+    s = play(s, 1, { type: 'play', cards: ['KC'] })
+    expect(s.status).toBe('finished')
+    expect(s.winner).toBe(1)
+    let t = rigged(['KD'], ['KC'])
+    t.points = [14, 14]
+    t = play(t, 0, { type: 'play', cards: ['KD'] })
+    t = play(t, 1, { type: 'play', cards: ['KC'] })
+    expect(t.winner).toBe(null)
+  })
 })

@@ -52,7 +52,7 @@ function TrickRow({ plays, names, winner }: { plays: Play[]; names: string[]; wi
         <View key={i} style={styles.trickPlay}>
           <Text style={[styles.trickName, winner === p.player && { color: '#F2C94C' }]}>
             {names[p.player]}
-            {i === 0 ? ' led' : p.beat ? ' beat it' : ' played low'}
+            {i === 0 ? ' led' : p.beat ? (rankOf(p.cards[0]) === rankOf(plays[0].cards[0]) && p.cards.every((c) => c[0] === p.cards[0][0]) ? ' tied' : ' beat it') : ' played low'}
           </Text>
           <View style={{ flexDirection: 'row', gap: 4 }}>
             {p.cards.map((c) => (
@@ -164,14 +164,24 @@ export default function TwentyTwoGame({ game, me, onMove, onRematch }: Props) {
     message =
       state.endReason === 'resigned'
         ? `${names[state.winner === 0 ? 1 : 0]} resigned — ${names[state.winner!]} wins!`
-        : `${names[state.winner === 0 ? 1 : 0]} reached ${state.points[state.winner === 0 ? 1 : 0]} and is out — ${names[state.winner!]} wins!`
+        : state.winner === null
+          ? `You both hit ${state.points[0]} — it's a tie!`
+          : `${names[state.winner === 0 ? 1 : 0]} reached ${state.points[state.winner === 0 ? 1 : 0]} and is out — ${names[state.winner!]} wins!`
   } else if (error) message = error
   else if (!myTurn) message = `Waiting for ${names[state.turn]}…`
   else if (exchanging)
     message = selected.length
       ? `Swap ${selected.length} card${selected.length > 1 ? 's' : ''} for new ones from the stock?`
       : 'Exchange: tap any cards you want to swap, or keep your hand.'
-  else if (lastTrickOfHand) message = lead ? 'Last trick — whoever wins it takes the penalty!' : 'Last trick! Lead your final card — try not to win it.'
+  else if (lastTrickOfHand && lead && selected.length === 1)
+    message =
+      rankOf(selected[0]) === rankOf(lead.cards[0])
+        ? `That ties — you'd both take ${cardPoints(selected[0])} penalty points.`
+        : rankOf(selected[0]) > rankOf(lead.cards[0])
+          ? `That wins the last trick — ${cardPoints(selected[0])} penalty points for you.`
+          : `That loses the last trick — ${names[opponent]} takes the penalty.`
+  else if (lastTrickOfHand)
+    message = lead ? 'Last trick — whoever wins it takes the penalty (a tie: you both do)!' : 'Last trick! Lead your final card — try not to win it.'
   else if (leading) message = 'Your lead: tap a card, or several of the same rank. Keep at least one back.'
   else if (check?.error) message = check.error
   else if (selected.length === need) message = check?.beat ? 'That wins the trick.' : 'That loses the trick.'
@@ -182,9 +192,19 @@ export default function TwentyTwoGame({ game, me, onMove, onRematch }: Props) {
       <View style={styles.backdrop}>
         <View style={styles.modal}>
           <Text style={styles.modalTitle}>{state.status === 'finished' ? 'Game over' : `Hand ${lastResult.hand} over`}</Text>
-          <TrickRow plays={lastResult.lastTrick} names={names} winner={lastResult.loser} />
+          <TrickRow plays={lastResult.lastTrick} names={names} winner={lastResult.tie ? undefined : lastResult.loser} />
           <Text style={styles.modalText}>
-            {names[lastResult.loser]} won the last trick with {cardName(lastResult.card)} and takes <Text style={{ fontWeight: '800' }}>{lastResult.points} penalty points</Text>.
+            {lastResult.tie ? (
+              <>
+                A tie on the last trick — you <Text style={{ fontWeight: '800' }}>both</Text> take{' '}
+                <Text style={{ fontWeight: '800' }}>{lastResult.points} penalty points</Text>.
+              </>
+            ) : (
+              <>
+                {names[lastResult.loser]} won the last trick with {cardName(lastResult.card)} and takes{' '}
+                <Text style={{ fontWeight: '800' }}>{lastResult.points} penalty points</Text>.
+              </>
+            )}
             {state.status === 'active' ? ` Next hand: ${lastResult.points} cards each.` : ''}
           </Text>
           <View style={styles.totals}>

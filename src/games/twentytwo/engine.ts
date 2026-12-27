@@ -6,7 +6,8 @@
 // Q + A answers 10 + 10), or their lowest cards. The
 // higher play wins (a tie goes to the later play) and leads next. Whoever wins the last trick
 // keeps their final card as a penalty (A = 11, K/Q/J = 10, others face value) and deals next; the
-// next hand deals that many cards each (the first hand deals 7);
+// next hand deals that many cards each (the first hand deals 7). If the last trick is a tie (same
+// rank), BOTH players keep their card as a penalty;
 // penalty cards are out of the deck for later hands. Reaching 22 penalty points knocks you out.
 // Cards: "<rank><suit>", rank in 23456789TJQKA, suit in SHDC (same ids as Rummy's cards).
 
@@ -45,7 +46,8 @@ export interface TwentyTwoRecord {
 
 export interface HandResult {
   hand: number
-  loser: PlayerIndex // took the last trick
+  loser: PlayerIndex // took the last trick (on a tie: the player who played second)
+  tie?: boolean // last trick tied: both players took a penalty
   card: string
   points: number
   lastTrick: Play[]
@@ -231,22 +233,29 @@ export function applyTwentyTwoMove(state: TwentyTwoState, player: PlayerIndex, m
     return { ok: true, state: next }
   }
 
-  // Last trick: the winner keeps their final card as a penalty.
+  // Last trick: the winner keeps their final card as a penalty. A tie penalizes both players.
+  const tie = rankOf(plays[0].cards[0]) === rankOf(plays[1].cards[0])
   const card = plays.find((p) => p.player === winner)!.cards[0]
   const points = cardPoints(card)
-  next.penalties[winner].push(card)
-  next.points[winner] += points
-  next.results.push({ hand: next.hand, loser: winner, card, points, lastTrick: plays })
-  next.history.push({ player: winner, type: 'hand', cards: [card] })
+  for (const p of plays) {
+    if (!tie && p.player !== winner) continue
+    next.penalties[p.player].push(p.cards[0])
+    next.points[p.player] += cardPoints(p.cards[0])
+  }
+  next.results.push({ hand: next.hand, loser: winner, card, points, lastTrick: plays, ...(tie ? { tie: true } : {}) })
+  next.history.push({ player: winner, type: 'hand', cards: tie ? plays.map((p) => p.cards[0]) : [card] })
   next.lastTrick = { plays, winner }
-  if (next.points[winner] >= KNOCKOUT) {
+  const [a, b] = next.points
+  if (a >= KNOCKOUT || b >= KNOCKOUT) {
+    // Out at 22. If a tie puts you both over, the lower total wins; equal totals are a tie.
     next.status = 'finished'
     next.endReason = 'knockout'
-    next.winner = other(winner)
+    next.winner = a === b ? null : a < b ? 0 : 1
     return { ok: true, state: next }
   }
   next.hand += 1
-  next.dealer = winner // the player who took the last trick deals next
+  // The player who took the last trick deals next; after a tie, the deal just passes along.
+  next.dealer = tie ? other(next.dealer) : winner
   next.handSize = points // ...and the penalty card's value is the next hand's size
   deal(next, rng)
   return { ok: true, state: next }

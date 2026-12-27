@@ -181,7 +181,7 @@ const GUIDES: Record<GameKind, () => ReactNode> = {
       <Li><B>Following:</B> play the same number of cards. Either play cards that each <B>match or beat</B> the lead's rank — they don't have to match each other, so a Queen and an Ace answer two 10s — or play your <B>lowest</B> cards.</Li>
       <Li>The higher play wins the trick and leads next. A tie goes to whoever played second.</Li>
       <H>The last trick</H>
-      <Li>When you each have one card left, that's the last trick. Whoever wins it keeps their card as a penalty: <B>Ace 11, K/Q/J 10</B>, other cards their number.</Li>
+      <Li>When you each have one card left, that's the last trick. Whoever wins it keeps their card as a penalty: <B>Ace 11, K/Q/J 10</B>, other cards their number. If you <B>tie</B> (same rank), you <B>both</B> take your card as a penalty.</Li>
       <Li>Penalty cards stay out of the deck for the rest of the game. Whoever took the penalty deals the next hand, and the penalty card's value is <B>how many cards each player gets</B>: a 5 means 5 cards, a 10 or face card 10 cards, an Ace 11.</Li>
       <H>Tips</H>
       <Li>Get rid of your high cards early, while winning a trick doesn't hurt.</Li>
