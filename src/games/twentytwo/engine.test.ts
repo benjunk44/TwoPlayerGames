@@ -91,6 +91,9 @@ describe('last trick', () => {
     expect(s.dealer).toBe(0)
     expect(s.turn).toBe(1)
     expect(s.phase).toBe('exchange')
+    expect(s.handSize).toBe(10) // a K penalty deals 10 cards each next hand
+    expect(s.hands[0].length).toBe(10)
+    expect(s.hands[1].length).toBe(10)
     expect([...s.hands[0], ...s.hands[1], ...s.deck]).not.toContain('KS')
 
     s.hands = [['AH'], ['4D']]
@@ -102,5 +105,15 @@ describe('last trick', () => {
     expect(s.points[0]).toBe(23)
     expect(s.status).toBe('finished')
     expect(s.winner).toBe(1)
+  })
+  it('a 5 penalty deals 5 cards next hand, an Ace 11', () => {
+    for (const [card, size] of [['5H', 5], ['AH', 11], ['2C', 2]] as const) {
+      let s = rigged(['2D'], [card])
+      s = play(s, 0, { type: 'play', cards: ['2D'] })
+      s = play(s, 1, { type: 'play', cards: [card] }) // player 1 wins the last trick
+      expect(s.points[1]).toBe(size)
+      expect(s.hands[0].length).toBe(size)
+      expect(s.hands[1].length).toBe(size)
+    }
   })
 })

@@ -174,7 +174,7 @@ const GUIDES: Record<GameKind, () => ReactNode> = {
         reaching <B>22</B> penalty points knocks you out — the other player wins.
       </P>
       <H>Setup</H>
-      <Li>A 52-card deck, Aces high down to 2s. Each player gets 7 cards; the rest are the stock.</Li>
+      <Li>A 52-card deck, Aces high down to 2s. Each player gets 7 cards in the first hand; the rest are the stock.</Li>
       <Li><B>Exchange:</B> starting with the player who isn't dealing, each of you may once swap any number of cards for new ones from the stock — or keep your hand.</Li>
       <H>Playing tricks</H>
       <Li><B>Leading:</B> play one card, or several of the same rank (like a pair of Queens). You must always keep at least one card back for the last trick.</Li>
@@ -182,7 +182,7 @@ const GUIDES: Record<GameKind, () => ReactNode> = {
       <Li>The higher play wins the trick and leads next. A tie goes to whoever played second.</Li>
       <H>The last trick</H>
       <Li>When you each have one card left, that's the last trick. Whoever wins it keeps their card as a penalty: <B>Ace 11, K/Q/J 10</B>, other cards their number.</Li>
-      <Li>Penalty cards stay out of the deck for the rest of the game. Whoever took the penalty deals the next hand.</Li>
+      <Li>Penalty cards stay out of the deck for the rest of the game. Whoever took the penalty deals the next hand, and the penalty card's value is <B>how many cards each player gets</B>: a 5 means 5 cards, a 10 or face card 10 cards, an Ace 11.</Li>
       <H>Tips</H>
       <Li>Get rid of your high cards early, while winning a trick doesn't hurt.</Li>
       <Li>Save a low card for the end — a 2 almost never wins the last trick.</Li>

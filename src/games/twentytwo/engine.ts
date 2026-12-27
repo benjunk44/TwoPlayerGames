@@ -5,7 +5,8 @@
 // cards: either cards that all match or beat the lead's rank (they needn't match each other, so
 // Q + A answers 10 + 10), or their lowest cards. The
 // higher play wins (a tie goes to the later play) and leads next. Whoever wins the last trick
-// keeps their final card as a penalty (A = 11, K/Q/J = 10, others face value) and deals next;
+// keeps their final card as a penalty (A = 11, K/Q/J = 10, others face value) and deals next; the
+// next hand deals that many cards each (the first hand deals 7);
 // penalty cards are out of the deck for later hands. Reaching 22 penalty points knocks you out.
 // Cards: "<rank><suit>", rank in 23456789TJQKA, suit in SHDC (same ids as Rummy's cards).
 
@@ -63,6 +64,7 @@ export interface TwentyTwoState {
   penalties: [string[], string[]]
   points: [number, number]
   hand: number
+  handSize?: number // cards dealt each this hand (missing on older games = 7)
   results: HandResult[]
   history: TwentyTwoRecord[]
   status: 'active' | 'finished'
@@ -93,7 +95,8 @@ const other = (p: PlayerIndex): PlayerIndex => (p === 0 ? 1 : 0)
 function deal(state: TwentyTwoState, rng: Rng): void {
   const out = new Set([...state.penalties[0], ...state.penalties[1]])
   const deck = shuffle(fullDeck().filter((c) => !out.has(c)), rng)
-  state.hands = [deck.splice(0, HAND_SIZE), deck.splice(0, HAND_SIZE)]
+  const size = state.handSize ?? HAND_SIZE
+  state.hands = [deck.splice(0, size), deck.splice(0, size)]
   state.deck = deck
   state.phase = 'exchange'
   state.exchanged = [false, false]
@@ -116,6 +119,7 @@ export function newTwentyTwoGame(rng: Rng = Math.random): TwentyTwoState {
     penalties: [[], []],
     points: [0, 0],
     hand: 1,
+    handSize: HAND_SIZE,
     results: [],
     history: [],
     status: 'active',
@@ -243,6 +247,7 @@ export function applyTwentyTwoMove(state: TwentyTwoState, player: PlayerIndex, m
   }
   next.hand += 1
   next.dealer = winner // the player who took the last trick deals next
+  next.handSize = points // ...and the penalty card's value is the next hand's size
   deal(next, rng)
   return { ok: true, state: next }
 }

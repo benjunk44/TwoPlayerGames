@@ -185,6 +185,7 @@ export default function TwentyTwoGame({ game, me, onMove, onRematch }: Props) {
           <TrickRow plays={lastResult.lastTrick} names={names} winner={lastResult.loser} />
           <Text style={styles.modalText}>
             {names[lastResult.loser]} won the last trick with {cardName(lastResult.card)} and takes <Text style={{ fontWeight: '800' }}>{lastResult.points} penalty points</Text>.
+            {state.status === 'active' ? ` Next hand: ${lastResult.points} cards each.` : ''}
           </Text>
           <View style={styles.totals}>
             {([0, 1] as PlayerIndex[]).map((p) => (
@@ -197,7 +198,7 @@ export default function TwentyTwoGame({ game, me, onMove, onRematch }: Props) {
           </View>
           <View style={{ flexDirection: 'row', gap: 10, alignSelf: 'stretch' }}>
             {state.status === 'finished' && <GameButton label="Rematch" onPress={() => { closeSummary(); onRematch() }} />}
-            <GameButton label={state.status === 'finished' ? 'Close' : `Deal hand ${state.hand}`} primary onPress={closeSummary} />
+            <GameButton label={state.status === 'finished' ? 'Close' : `Deal hand ${state.hand} (${lastResult.points} cards)`} primary onPress={closeSummary} />
           </View>
         </View>
       </View>
