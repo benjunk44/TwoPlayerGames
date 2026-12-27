@@ -2,7 +2,8 @@
 // 52 cards, Aces high down to 2s. Each hand: deal 7 each; each player (non-dealer first) may once
 // swap any number of cards with the stock. The non-dealer leads a single card or a set of equal
 // rank (always keeping at least one card back). The other player must play the same number of
-// cards, either matching or beating the rank with an equal-rank set, or their lowest cards. The
+// cards: either cards that all match or beat the lead's rank (they needn't match each other, so
+// Q + A answers 10 + 10), or their lowest cards. The
 // higher play wins (a tie goes to the later play) and leads next. Whoever wins the last trick
 // keeps their final card as a penalty (A = 11, K/Q/J = 10, others face value) and deals next;
 // penalty cards are out of the deck for later hands. Reaching 22 penalty points knocks you out.
@@ -36,6 +37,8 @@ export interface TwentyTwoRecord {
   type: 'exchange' | 'play' | 'trick' | 'hand' | 'resign'
   cards?: string[]
   count?: number // exchanged
+  out?: string[] // exchange: cards traded in
+  got?: string[] // exchange: cards drawn in their place
   beat?: boolean
 }
 
@@ -150,13 +153,14 @@ export function checkPlay(state: TwentyTwoState, player: PlayerIndex, cards: str
   if (cards.length !== lead.cards.length) {
     return { error: `Play ${lead.cards.length} card${lead.cards.length > 1 ? 's' : ''} to match the lead.` }
   }
-  const beat = sameRank(cards) && rankOf(cards[0]) >= rankOf(lead.cards[0])
+  // Every card must match or beat the lead's rank; they don't have to match each other.
+  const beat = cards.every((c) => rankOf(c) >= rankOf(lead.cards[0]))
   if (beat) return { error: null, beat: true }
   if (areLowest(hand, cards)) return { error: null, beat: false }
   return {
     error:
       cards.length > 1
-        ? `Match or beat with ${cards.length} cards of the same rank, or play your ${cards.length} lowest cards.`
+        ? `Each card must match or beat the lead, or play your ${cards.length} lowest cards.`
         : 'Match or beat that card, or play your lowest card.',
   }
 }
@@ -183,9 +187,10 @@ export function applyTwentyTwoMove(state: TwentyTwoState, player: PlayerIndex, m
       return { ok: false, error: "Those cards aren't in your hand." }
     }
     if (move.cards.length > next.deck.length) return { ok: false, error: `Only ${next.deck.length} cards left to draw.` }
-    next.hands[player] = hand.filter((c) => !move.cards.includes(c)).concat(next.deck.splice(0, move.cards.length))
+    const got = next.deck.splice(0, move.cards.length)
+    next.hands[player] = hand.filter((c) => !move.cards.includes(c)).concat(got)
     next.exchanged[player] = true
-    next.history.push({ player, type: 'exchange', count: move.cards.length })
+    next.history.push({ player, type: 'exchange', count: move.cards.length, out: [...move.cards], got })
     next.turnNumber += 1
     if (next.exchanged[0] && next.exchanged[1]) {
       next.phase = 'play'

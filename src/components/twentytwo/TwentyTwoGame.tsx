@@ -32,6 +32,8 @@ export const cardName = (c: string) => `${c[0] === 'T' ? '10' : c[0]}${SUIT[c[1]
 const list = (cards: string[]) => cards.map(cardName).join(' ')
 
 const dismissed = new Set<string>()
+// Exchanges made on this device, waiting to be shown ("you traded … and got …") after the screen reloads.
+const pendingExchange = new Set<string>()
 const seenTurn = new Map<string, number>()
 
 /** "Callie led 9♠ 9♥." / "Callie swapped 3 cards." for the turn pop-up and handoff screen. */
@@ -110,7 +112,16 @@ export default function TwentyTwoGame({ game, me, onMove, onRematch }: Props) {
     else playSound('card')
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Pop-up listing what this device's player just traded in and got back.
+  const [exchangeNote, setExchangeNote] = useState(() => {
+    const rec = [...state.history].reverse().find((h) => h.type === 'exchange' && pendingExchange.has(`${game.id}:${state.hand}:${h.player}`))
+    if (!rec) return null
+    pendingExchange.delete(`${game.id}:${state.hand}:${rec.player}`)
+    return rec
+  })
+
   async function send(move: TwentyTwoMove) {
+    if (move.type === 'exchange' && move.cards.length) pendingExchange.add(`${game.id}:${state.hand}:${actor}`)
     setBusy(true)
     setError(null)
     setArmed(false)
@@ -131,9 +142,7 @@ export default function TwentyTwoGame({ game, me, onMove, onRematch }: Props) {
   const lowest = need ? hand.slice(0, need) : []
   const canBeat = useMemo(() => {
     if (!lead || !myTurn) return false
-    const counts = new Map<string, number>()
-    for (const c of hand) counts.set(c[0], (counts.get(c[0]) ?? 0) + 1)
-    return [...counts].some(([r, n]) => n >= need && rankOf(r + 'S') >= rankOf(lead.cards[0]))
+    return hand.filter((c) => rankOf(c) >= rankOf(lead.cards[0])).length >= need
   }, [lead, myTurn, hand, need])
   const lastTrickOfHand = !exchanging && hand.length === 1 && state.hands[opponent].length <= 1
 
@@ -166,7 +175,7 @@ export default function TwentyTwoGame({ game, me, onMove, onRematch }: Props) {
   else if (leading) message = 'Your lead: tap a card, or several of the same rank. Keep at least one back.'
   else if (check?.error) message = check.error
   else if (selected.length === need) message = check?.beat ? 'That wins the trick.' : 'That loses the trick.'
-  else message = canBeat ? `Play ${need} card${need > 1 ? 's' : ''}: match or beat, or play your lowest.` : `You can't beat it — play your lowest ${need > 1 ? need + ' cards' : 'card'}.`
+  else message = canBeat ? `Play ${need} card${need > 1 ? 's' : ''}: all matching or beating the lead (any mix), or your lowest.` : `You can't beat it — play your lowest ${need > 1 ? need + ' cards' : 'card'}.`
 
   const summaryModal = lastResult && (
     <Modal visible={showResult} transparent animationType="fade" onRequestClose={closeSummary}>
@@ -195,6 +204,29 @@ export default function TwentyTwoGame({ game, me, onMove, onRematch }: Props) {
     </Modal>
   )
 
+  const exchangeModal = exchangeNote && (
+    <Modal visible transparent animationType="fade" onRequestClose={() => setExchangeNote(null)}>
+      <View style={styles.backdrop}>
+        <View style={styles.modal}>
+          <Text style={styles.modalTitle}>
+            {isLocal ? `${names[exchangeNote.player]} swapped` : 'You swapped'} {exchangeNote.count} card{exchangeNote.count === 1 ? '' : 's'}
+          </Text>
+          <Text style={styles.modalText}>Traded in</Text>
+          <View style={styles.cardRow}>
+            {exchangeNote.out?.map((c) => <PlayingCard key={c} card={c} />)}
+          </View>
+          <Text style={styles.modalText}>Got back</Text>
+          <View style={styles.cardRow}>
+            {exchangeNote.got?.map((c) => <PlayingCard key={c} card={c} highlight />)}
+          </View>
+          <View style={{ flexDirection: 'row', alignSelf: 'stretch' }}>
+            <GameButton label="OK" primary onPress={() => setExchangeNote(null)} />
+          </View>
+        </View>
+      </View>
+    </Modal>
+  )
+
   if (!revealed) {
     return (
       <View style={styles.handoff}>
@@ -205,6 +237,7 @@ export default function TwentyTwoGame({ game, me, onMove, onRematch }: Props) {
           <GameButton label="Show my cards" primary onPress={reveal} />
         </View>
         {summaryModal}
+        {exchangeModal}
       </View>
     )
   }
@@ -293,6 +326,7 @@ export default function TwentyTwoGame({ game, me, onMove, onRematch }: Props) {
         </View>
       )}
       {summaryModal}
+      {exchangeModal}
     </View>
   )
 }
@@ -301,6 +335,7 @@ const styles = StyleSheet.create({
   opponent: { flexDirection: 'row', minHeight: 46 },
   small: { color: colors.textMuted, fontSize: 13, textAlign: 'center' },
   table: { alignSelf: 'stretch', maxWidth: 520, minHeight: 130, backgroundColor: '#1F5B45', borderRadius: 14, padding: 10, alignItems: 'center', justifyContent: 'center', gap: 6 },
+  cardRow: { flexDirection: 'row', gap: 6, flexWrap: 'wrap', justifyContent: 'center' },
   trickRow: { flexDirection: 'row', gap: 18, justifyContent: 'center', flexWrap: 'wrap' },
   trickPlay: { alignItems: 'center', gap: 4 },
   trickName: { color: '#E8F2EC', fontSize: 12, fontWeight: '700' },

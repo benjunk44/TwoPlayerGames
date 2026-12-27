@@ -28,6 +28,10 @@ describe('setup', () => {
     s = play(s, 0, { type: 'exchange', cards: swap })
     expect(s.hands[0].length).toBe(7)
     expect(s.hands[0].some((c) => swap.includes(c))).toBe(false)
+    const rec = s.history.at(-1)!
+    expect(rec.out).toEqual(swap)
+    expect(rec.got!.length).toBe(3)
+    expect(rec.got!.every((c) => s.hands[0].includes(c))).toBe(true)
     expect(s.deck.length).toBe(35)
     expect(s.turn).toBe(1)
     s = play(s, 1, { type: 'exchange', cards: [] })
@@ -55,6 +59,14 @@ describe('tricks', () => {
     s = play(s, 1, { type: 'play', cards: ['9D', '9C'] })
     expect(s.lastTrick!.winner).toBe(1)
     expect(s.turn).toBe(1)
+  })
+  it('a mix of higher cards beats a pair (Q + A over 10 + 10)', () => {
+    let s = rigged(['TS', 'TH', '4C', '5C'], ['QD', 'AC', '2S', '3S'])
+    s = play(s, 0, { type: 'play', cards: ['TS', 'TH'] })
+    expect(checkPlay(s, 1, ['QD', 'AC'])).toEqual({ error: null, beat: true })
+    expect(checkPlay(s, 1, ['QD', '3S']).error).not.toBe(null) // 3 is lower and not the lowest two
+    s = play(s, 1, { type: 'play', cards: ['QD', 'AC'] })
+    expect(s.lastTrick!.winner).toBe(1)
   })
   it('playing your lowest cards loses the trick', () => {
     let s = rigged(['KS', '4C', '3H'], ['5D', '2S', '8C'])
