@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { ActivityIndicator, View } from 'react-native'
@@ -8,6 +9,7 @@ import { MyGamesProvider } from '../src/lib/useGames'
 import TurnWatcher from '../src/components/TurnWatcher'
 import InstallPrompt from '../src/components/InstallPrompt'
 import { colors } from '../src/lib/theme'
+import { startAutoUpdate } from '../src/lib/autoUpdate'
 
 function RootNavigator() {
   const { initializing } = useAuth()
@@ -28,6 +30,7 @@ function RootNavigator() {
 }
 
 export default function RootLayout() {
+  useEffect(() => startAutoUpdate(), [])
   return (
     <SafeAreaProvider>
       <AuthProvider>
