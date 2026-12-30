@@ -18,7 +18,8 @@ export interface Ship {
   cells: number[] // index = row * 10 + col
 }
 
-export type BattleMove = { type: 'place'; ships: Ship[] } | { type: 'fire'; cell: number } | { type: 'resign' }
+// loose: Callie's perk -- her ships may be split into single squares placed anywhere.
+export type BattleMove = { type: 'place'; ships: Ship[]; loose?: boolean } | { type: 'fire'; cell: number } | { type: 'resign' }
 
 export interface BattleRecord {
   player: PlayerIndex
@@ -68,7 +69,8 @@ export function shipCells(start: number, size: number, vertical: boolean): numbe
   return cells
 }
 
-export function fleetError(ships: Ship[]): string | null {
+/** Why a fleet layout is invalid, or null. With `loose`, ships needn't be straight or in one piece. */
+export function fleetError(ships: Ship[], loose = false): string | null {
   if (!Array.isArray(ships) || ships.length !== FLEET.length) return 'Place all five ships.'
   const used = new Set<number>()
   for (let i = 0; i < FLEET.length; i++) {
@@ -78,7 +80,7 @@ export function fleetError(ships: Ship[]): string | null {
     if (sorted.some((c) => !Number.isInteger(c) || c < 0 || c >= GRID * GRID)) return 'Ships must be on the grid.'
     const horizontal = sorted.every((c, k) => row(c) === row(sorted[0]) && c === sorted[0] + k)
     const vertical = sorted.every((c, k) => c === sorted[0] + k * GRID)
-    if (!horizontal && !vertical) return 'Each ship must be a straight line.'
+    if (!loose && !horizontal && !vertical) return 'Each ship must be a straight line.'
     for (const c of sorted) {
       if (used.has(c)) return 'Ships can’t overlap.'
       used.add(c)
@@ -137,7 +139,7 @@ export function applyBattleMove(state: BattleState, player: PlayerIndex, move: B
   if (move.type === 'place') {
     // Either player may place during setup, in any order.
     if (state.phase !== 'setup' || state.fleets[player]) return { ok: false, error: 'Your fleet is already placed.' }
-    const err = fleetError(move.ships)
+    const err = fleetError(move.ships, !!move.loose)
     if (err) return { ok: false, error: err }
     next.fleets[player] = move.ships.map((s) => ({ size: s.size, cells: [...s.cells] }))
     next.history.push({ player, type: 'place' })

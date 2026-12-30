@@ -28,6 +28,16 @@ describe('fleet placement', () => {
     wrapped[4].cells = [49, 50] // wraps from row 4 to row 5
     expect(fleetError(wrapped)).toMatch(/straight/)
   })
+  it("split ships (Callie's perk) are allowed only as a loose placement", () => {
+    const scattered = structuredClone(rowsFleet)
+    scattered[0].cells = [55, 66, 77, 88, 99] // carrier in single squares
+    expect(fleetError(scattered)).toMatch(/straight/)
+    expect(fleetError(scattered, true)).toBe(null)
+    scattered[4].cells = [40, 55] // still no overlapping
+    expect(fleetError(scattered, true)).toMatch(/overlap/)
+    const s = applyBattleMove(newBattleGame(), 0, { type: 'place', ships: structuredClone(rowsFleet).map((sh, i) => (i === 0 ? { ...sh, cells: [55, 66, 77, 88, 99] } : sh)), loose: true })
+    expect(s.ok).toBe(true)
+  })
   it('random fleets are always valid', () => {
     for (let i = 0; i < 50; i++) expect(fleetError(randomFleet())).toBe(null)
   })

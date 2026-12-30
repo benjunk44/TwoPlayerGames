@@ -151,6 +151,10 @@ export default function BattleGame({ game, me, onMove, onRematch }: Props) {
   const [revealed, setRevealed] = useState(!isLocal || state.status !== 'active')
   const [draft, setDraft] = useState<Ship[]>(() => randomFleet())
   const [picked, setPicked] = useState<number | null>(null)
+  // Callie's perk: ships she has split into single squares, and the square she's moving.
+  const [split, setSplit] = useState<Set<number>>(() => new Set())
+  const [pickedCell, setPickedCell] = useState<number | null>(null)
+  const isCallie = /^cal/i.test((names[actor] ?? '').trim())
   const [aim, setAim] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -237,8 +241,26 @@ export default function BattleGame({ game, me, onMove, onRematch }: Props) {
     function tapCell(i: number) {
       setError(null)
       const k = owner.get(i)
-      if (k !== undefined) return setPicked(picked === k ? null : k)
+      if (k !== undefined && split.has(k)) {
+        // A split ship: pick up just this square.
+        const same = pickedCell === i
+        setPicked(same ? null : k)
+        setPickedCell(same ? null : i)
+        return
+      }
+      if (k !== undefined) {
+        setPickedCell(null)
+        return setPicked(picked === k ? null : k)
+      }
       if (picked === null) return
+      if (split.has(picked)) {
+        if (pickedCell === null) return
+        const next = draft.map((s, j) => (j === picked ? { ...s, cells: s.cells.map((c) => (c === pickedCell ? i : c)) } : s))
+        if (fleetError(next, true)) return setError("That doesn't fit there.")
+        setDraft(next)
+        setPickedCell(i)
+        return
+      }
       const ship = draft[picked]
       const vertical = ship.cells.length > 1 && ship.cells[1] - ship.cells[0] === GRID
       moveShip(picked, i, vertical)
@@ -247,7 +269,7 @@ export default function BattleGame({ game, me, onMove, onRematch }: Props) {
     function moveShip(k: number, start: number, vertical: boolean) {
       const cells = shipCells(start, draft[k].size, vertical)
       const next = draft.map((s, j) => (j === k && cells ? { ...s, cells } : s))
-      if (!cells || fleetError(next)) return setError("That doesn't fit there.")
+      if (!cells || fleetError(next, split.size > 0)) return setError("That doesn't fit there.")
       setDraft(next)
     }
 
@@ -268,18 +290,36 @@ export default function BattleGame({ game, me, onMove, onRematch }: Props) {
           </Text>
         )}
         <Text style={gameStyles.message}>
-          {error ?? (picked === null ? 'Tap a ship to pick it up, or Shuffle.' : `Tap a square to move your ${FLEET[picked].name}, or Rotate.`)}
+          {error ??
+            (picked === null
+              ? `Tap a ship to pick it up, or Shuffle.${isCallie ? ' ✂️ Callie can split ships into single squares!' : ''}`
+              : split.has(picked)
+                ? `Tap anywhere to move this square of your ${FLEET[picked].name}.`
+                : `Tap a square to move your ${FLEET[picked].name}, or Rotate.${isCallie ? ' Or ✂️ Split it.' : ''}`)}
         </Text>
         <Grid
           size={big}
-          look={(i) => ({ ship: owner.has(i), selected: owner.get(i) === picked && picked !== null, edges: shipEdges(draft, i) })}
+          look={(i) => ({
+            ship: owner.has(i),
+            selected: picked !== null && (split.has(picked) ? i === pickedCell : owner.get(i) === picked),
+            edges: shipEdges(draft, i),
+          })}
           onPress={tapCell}
         />
         <Text style={styles.legend}>{FLEET.map((f) => `${f.name} ${f.size}`).join(' · ')}</Text>
         <View style={gameStyles.actions}>
-          <GameButton label="Shuffle" onPress={() => { setDraft(randomFleet()); setPicked(null) }} />
-          <GameButton label="Rotate" disabled={picked === null} onPress={rotate} />
-          <GameButton label={busy ? '…' : 'Ready!'} primary disabled={busy} onPress={() => send({ type: 'place', ships: draft })} />
+          <GameButton label="Shuffle" onPress={() => { setDraft(randomFleet()); setPicked(null); setPickedCell(null); setSplit(new Set()) }} />
+          {isCallie && picked !== null && !split.has(picked) ? (
+            <GameButton label="✂️ Split" onPress={() => { setSplit(new Set([...split, picked])); setPickedCell(null) }} />
+          ) : (
+            <GameButton label="Rotate" disabled={picked === null || split.has(picked)} onPress={rotate} />
+          )}
+          <GameButton
+            label={busy ? '…' : 'Ready!'}
+            primary
+            disabled={busy}
+            onPress={() => send({ type: 'place', ships: draft, ...(split.size ? { loose: true } : {}) })}
+          />
         </View>
       </View>
     )
