@@ -219,6 +219,8 @@ export async function submitOnlineMove(id: string, uid: string, move: AnyMove): 
 }
 
 /** Starts a new game with the same two players and links it from the finished one. */
+// Both players may tap Rematch at the same moment: the check and the creation happen in one
+// transaction, so whoever is second gets the first player's new game instead of a duplicate.
 export async function createOnlineRematch(game: Game, user: User): Promise<string> {
   if (game.rematchId) return game.rematchId
   const firestore = requireDb()
@@ -226,7 +228,13 @@ export async function createOnlineRematch(game: Game, user: User): Promise<strin
   const them = me === 0 ? 1 : 0
   const state = startingState(game.kind, optionsOf(game))
   const playerUids = [user.uid, game.playerUids[them]]
-  const ref = await addDoc(collection(firestore, 'games'), {
+  const gameRef = doc(firestore, 'games', game.id)
+  const ref = doc(collection(firestore, 'games'))
+  return runTransaction(firestore, async (tx) => {
+    const current = await tx.get(gameRef)
+    const existing = current.data()?.rematchId as string | undefined
+    if (existing) return existing
+    tx.set(ref, {
     kind: game.kind,
     playerUids,
     playerNames: [game.playerNames[me], game.playerNames[them]],
@@ -234,11 +242,12 @@ export async function createOnlineRematch(game: Game, user: User): Promise<strin
     stateJson: JSON.stringify(state),
     version: 0,
     turnUid: turnUidFor(game.kind, state, playerUids),
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+    tx.update(gameRef, { rematchId: ref.id })
+    return ref.id
   })
-  await updateDoc(doc(firestore, 'games', game.id), { rematchId: ref.id })
-  return ref.id
 }
 
 // ---------- shared helpers ----------

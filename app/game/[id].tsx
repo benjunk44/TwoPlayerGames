@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, Share, StyleSheet, Text, View } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
 import Screen, { Button } from '../../src/components/Screen'
@@ -30,6 +30,8 @@ export default function GameScreen() {
   const { game, loading, error, refresh } = useGame(id)
   const { theme } = useWordTheme()
 
+  // The rematch being created, so extra taps join it instead of starting another game.
+  const rematching = useRef<Promise<string> | null>(null)
   // Computer opponent: when it's the computer's turn, think for a moment, then move.
   const aiToMove =
     !!game?.ai && game.status === 'active' && game.kind === 'checkers' && game.state.turn === game.ai.seat ? game.version : null
@@ -79,8 +81,13 @@ export default function GameScreen() {
   }
 
   async function onRematch() {
-    const next = local ? await createLocalRematch(game!.id) : await createOnlineRematch(game!, user!)
-    router.replace(`/game/${next}`)
+    rematching.current ??= local ? createLocalRematch(game!.id) : createOnlineRematch(game!, user!)
+    try {
+      router.replace(`/game/${await rematching.current}`)
+    } catch (e) {
+      rematching.current = null
+      throw e
+    }
   }
 
   return (
